@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f59e0b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>ごはん記録</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="alert" class="alert" role="alert" hidden></div>
+
+<header class="top">
+  <h1>🐱 ごはん記録</h1>
+  <button id="btnSettings" class="ghost" type="button">⚙ 設定</button>
+</header>
+
+<main id="mainView">
+
+  <section class="card" id="todayCard">
+    <div class="card-title">今日の量</div>
+    <div class="big-row"><span id="todayBig" class="big">0</span><span id="todayLimit" class="big-sub"></span></div>
+    <div id="todayRemain" class="remain"></div>
+    <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
+    <label class="switch-row">
+      <span>ご褒美の日<small id="rewardNote"></small></span>
+      <input type="checkbox" id="reward" class="switch">
+    </label>
+    <div id="cutNote" class="note"></div>
+  </section>
+
+  <section class="card">
+    <div id="lastTime" class="last">前回 —</div>
+    <div id="lastSub" class="note"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">ごはんを記録（1回押すだけ）</div>
+    <div class="rec-grid">
+      <button class="rec" data-u="3" type="button">1/4<small>袋</small></button>
+      <button class="rec" data-u="4" type="button">1/3<small>袋</small></button>
+      <button class="rec" data-u="6" type="button">1/2<small>袋</small></button>
+      <button class="rec" data-u="12" type="button">1<small>袋</small></button>
+    </div>
+    <button id="btnUndo" class="undo" type="button">↩ 取り消し（直前の1件）</button>
+    <div class="hint-title">次の目安</div>
+    <ul id="nextHint" class="hint"></ul>
+  </section>
+
+  <section class="card">
+    <div class="card-title">在庫</div>
+    <div id="stockLine" class="stock-line">—</div>
+    <div id="stockNote" class="note"></div>
+    <div class="buy-row">
+      <span class="buy-label">買った</span>
+      <button class="buy" data-n="8" type="button">+8</button>
+      <button class="buy" data-n="12" type="button">+12</button>
+      <button id="btnBuyOther" class="buy" type="button">バラ</button>
+    </div>
+    <button id="btnRecount" class="outline" type="button">在庫を数え直す</button>
+  </section>
+
+  <section class="card">
+    <div class="card-title">日ごとの量（直近14日）</div>
+    <div id="chart" class="chart"></div>
+    <div class="legend"><span class="dot ok"></span>上限以内 <span class="dot ng"></span>上限超え <span class="dash"></span>普段の上限</div>
+    <div class="stats">
+      <div><span id="statOver">0</span><small>日</small><em>今月の上限超え</em></div>
+      <div><span id="statReward">0</span><small>日</small><em>今月のご褒美の日</em></div>
+      <div><span id="statCost">—</span><small id="statCostUnit"></small><em id="statCostLabel">今月のコスト</em></div>
+    </div>
+  </section>
+
+</main>
+
+<section id="settingsView" hidden>
+  <div class="card">
+    <div class="card-title">設定</div>
+    <label class="field">普段の1日の上限（袋）
+      <input id="setLimit" type="number" inputmode="decimal" step="0.25" min="0.25">
+    </label>
+    <label class="field">ご褒美の日の上限（袋）
+      <input id="setReward" type="number" inputmode="decimal" step="0.25" min="0.25">
+    </label>
+    <label class="field">在庫アラートを出す日数（日）
+      <input id="setAlert" type="number" inputmode="numeric" step="1" min="1">
+    </label>
+    <label class="field">1日の区切り時間（朝○時）
+      <select id="setCutoff"></select>
+    </label>
+    <label class="field">1袋の値段（円）<small>※いまは仮の値です。実際の値段に直してください</small>
+      <input id="setPrice" type="number" inputmode="numeric" step="1" min="0">
+    </label>
+  </div>
+
+  <div class="card">
+    <div class="card-title">バックアップ</div>
+    <p class="note">記録はこのスマホのブラウザの中だけに保存されています。ブラウザの履歴を消すと消えてしまうので、ときどき書き出しておくと安心です。</p>
+    <button id="btnExport" class="outline" type="button">バックアップを書き出す</button>
+    <button id="btnImport" class="outline" type="button">バックアップを読み込む</button>
+    <input id="fileImport" type="file" accept=".json,application/json" hidden>
+  </div>
+
+  <button id="btnBack" class="back" type="button">← 戻る</button>
+</section>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <div id="dlgTitle" class="dlg-title"></div>
+    <label id="dlgLabel" class="field"></label>
+    <div class="dlg-btns">
+      <button value="cancel" class="outline" type="button" id="dlgCancel">やめる</button>
+      <button value="ok" class="primary" type="submit">決定</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
