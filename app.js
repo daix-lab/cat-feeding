@@ -98,7 +98,7 @@ function derive(list, rawSettings) {
     const d = foodDefs[id];
     if (d.del) continue;
     const f = { fid: id, name: d.name || "(名前なし)", type: d.type, gPerBag: num(d.gPerBag), kcalBag: num(d.kcalBag) || (num(d.kcal100) && num(d.gPerBag) ? num(d.kcal100) * num(d.gPerBag) / 100 : null), kcalUse: num(d.kcalUse),
-      price: num(d.price), shop: d.shop || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
+      price: num(d.price), shop: d.shop || "", preset: d.preset || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
     f.n = {};
     ["np", "nf", "nca", "nph", "nna", "nmg", "ntau"].forEach(k => { const x = num(d[k]); if (x !== null) f.n[k] = x; });
     foodMap[id] = f; foods.push(f);
@@ -778,6 +778,8 @@ function askFoodFields(type, f) {
     if (v.ingredients && v.ingredients.trim()) e.ingredients = v.ingredients.trim();
     if (v.analysis && v.analysis.trim()) e.analysis = v.analysis.trim();
     if (type !== "treat") NUTR.forEach(n => { if (v[n.k] > 0) e[n.k] = Math.round(v[n.k] * 1000) / 1000; });
+    else if (f && f.n) Object.assign(e, f.n); // おやつの成分の数字は、編集の画面に無いので引き継ぐ
+    if (f && f.preset) e.preset = f.preset; // 「まとめて入れる」の印を引き継ぐ(名前を変えても再表示しない)
     if (type === "pate") { delete e.price; if (v.price > 0) saveSettings(Object.assign({}, state.settings, { price: Math.round(v.price * 100) / 100 })); }
     addEvent(e); toast("登録しました");
   }, f && f.type !== "pate" ? { onDelete: () => {
@@ -1327,9 +1329,13 @@ const PRESETS = [
     analysis: "タンパク質 5.0%以上\n脂質 0.2%以上\n粗繊維 0.5%以下\n灰分 3.0%以下\n水分 90.0%以下\n代謝エネルギー 8kcal/本(12g×40P)\n1回=1本 → 8kcal",
     ingredients: "肉類(鶏肉、ささみ等)、魚類(かつお、サーモン、白身魚、まぐろエキス等)、増粘安定剤(加工でん粉)、調味料(アミノ酸等)、増粘多糖類、EDTA-Na、発色剤(亜硝酸Na)" }
 ];
-function presetTarget(p) { return state.foods.find(f => p.fid ? f.fid === p.fid : (f.name === p.name && f.type === p.type)); }
+// 「まとめて入れる」の対象になった登録済みフードを探す(名前を変えても見つかるよう、印・番号・名前・原材料の順に調べる)
+function presetTarget(p) {
+  return state.foods.find(f => f.preset === p.name) || state.foods.find(f => p.fid ? f.fid === p.fid : (f.name === p.name && f.type === p.type))
+    || state.foods.find(f => f.type === p.type && !f.preset && p.ingredients && f.ingredients === p.ingredients);
+}
 function presetsPending() {
-  return PRESETS.filter(p => { const f = presetTarget(p); if (p.type === "treat") return !f || !f.kcalUse || !f.ingredients || !f.n || f.n.np == null; return !f || !f.gPerBag || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
+  return PRESETS.filter(p => { const f = presetTarget(p); if (p.type === "treat") return !f; return !f || !f.gPerBag || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
 }
 function applyPresets() {
   const list = presetsPending();
@@ -1339,7 +1345,7 @@ function applyPresets() {
   if (!confirm(names + " に、教えてもらった成分・原材料・カロリーを入れます。すでに入れた値段・購入先・いつもの量・1袋のg数は消しません。よろしいですか?")) return;
   list.forEach(p => {
     const f = presetTarget(p) || {};
-    const e = { id: newId(), k: "fd", t: Date.now(), fid: f.fid || p.fid || newId(), type: p.type, name: f.name || p.name };
+    const e = { id: newId(), k: "fd", t: Date.now(), fid: f.fid || p.fid || newId(), type: p.type, name: f.name || p.name, preset: p.name };
     if (p.type === "treat") e.kcalUse = f.kcalUse || p.kcalUse;
     else { const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g; e.kcalBag = p.kcalBag; }
     ["kcalUse", "price", "usual"].forEach(k => { if (f[k]) e[k] = f[k]; });
