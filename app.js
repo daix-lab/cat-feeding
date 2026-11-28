@@ -1,7 +1,7 @@
 /* ごはん記録。記録は「できごと」の並び(store.js が保存・共有する)。
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
-   (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウエットを食べた{f,g,m(w=計量 e=目分量)}
+   (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウェットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(t は購入日時を入れられる)(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n} tb=おやつを買った{f,n,p,shop}(在庫は数えない)
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
@@ -275,7 +275,7 @@ function askRecount() {
     addEvent({ id: newId(), k: "r", t: Date.now(), u }); toast("在庫を 未開封 " + n + "袋 + 開けている袋 " + (Number(v.r) ? fmtBag(Number(v.r)) : "なし") + " にしました");
   });
 }
-// 食べたものの全記録(パテ・ドライ・ウエット・おやつ)を時刻順に。raw は元のできごと
+// 食べたものの全記録(パテ・ドライ・ウェット・おやつ)を時刻順に。raw は元のできごと
 function allEntries() {
   const all = [];
   state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), raw: l.raw }));
@@ -295,9 +295,9 @@ function renderLast(now) {
   else if (min < 1440) ago = Math.floor(min / 60) + "時間前";
   else ago = Math.floor(min / 1440) + "日前";
   $("lastTime").textContent = "前回 " + ago;
-  // 1日の履歴(パテ・ドライ・ウエット・おやつ。いちばん新しい記録の日ぶん。前回=いちばん新しい記録は太字)
+  // 1日の履歴(パテ・ドライ・ウェット・おやつ。いちばん新しい記録の日ぶん。前回=いちばん新しい記録は太字)
   const key = dayKey(all[all.length - 1].t), day = all.filter(x => dayKey(x.t) === key);
-  const KIND = { pate: pateLabel(), dry: "ドライ", wet: "ウエット", treat: "おやつ" };
+  const KIND = { pate: "ウェット", dry: "ドライ", wet: "ウェット", treat: "おやつ" };
   const box = $("lastDay"); box.innerHTML = "";
   const head = document.createElement("div"); head.className = "lastday-head";
   const hl = document.createElement("span"); hl.textContent = key === dayKey(now) ? "今日の記録" : keyLabel(key) + " の記録";
@@ -485,9 +485,7 @@ function askTime(title, label, value, onOk) {
 }
 
 /* ---------- フード・カロリー・ドライ・おやつ ---------- */
-const TYPE_LABEL = { pate: "ウエット", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
-// カルカン やわらかパテの呼び名。ウエットを別に登録しているときは、区別のため「(パテ)」を付ける
-const pateLabel = () => state.foods.some(f => f.type === "wet") ? "ウエット(パテ)" : "ウエット";
+const TYPE_LABEL = { pate: "ウェット", dry: "ドライ", wet: "ウェット", treat: "おやつ" };
 // フードの数え方(「袋」か「個」)。パテと、登録時に選ばなかったものは「袋」
 const unitOfFood = id => (state.foodMap[id] && state.foodMap[id].unit) || "袋";
 const isG = ty => ty === "dry" || ty === "wet"; // グラムで記録し、袋で在庫を持つ種類
@@ -528,7 +526,7 @@ function renderKcal(today) {
   const tag = (txt) => h("span", "tag-kari", txt);
   // 食べた
   const eat = $("kEat"); eat.textContent = String(r0(k.total)); eat.appendChild(unit());
-  if (k.unknown) eat.appendChild(tag(k.pateUnknown ? "仮(ウエット未入力)" : "仮")); else if (k.est) eat.appendChild(tag("推定"));
+  if (k.unknown) eat.appendChild(tag(k.pateUnknown ? "仮(カルカン未入力)" : "仮")); else if (k.est) eat.appendChild(tag("推定"));
   // 目安
   const tgEl = $("kTarget"); tgEl.textContent = "";
   if (tg) { tgEl.textContent = String(r0(tg.kcal)); tgEl.appendChild(unit()); tgEl.appendChild(tag(tg.vet ? "獣医さん確認" : "推定")); }
@@ -538,19 +536,18 @@ function renderKcal(today) {
   leftEl.textContent = "";
   $("kLeftLab").textContent = left !== null && left < 0 ? "目安を超えた" : "あと";
   if (left === null) leftEl.textContent = "—";
-  else { leftEl.textContent = String(r0(Math.abs(left))); leftEl.appendChild(unit()); if (k.unknown) leftEl.appendChild(tag(k.pateUnknown ? "仮(ウエット未入力)" : "仮")); }
+  else { leftEl.textContent = String(r0(Math.abs(left))); leftEl.appendChild(unit()); if (k.unknown) leftEl.appendChild(tag(k.pateUnknown ? "仮(カルカン未入力)" : "仮")); }
   // バー
   const box = $("kcalBox"); box.classList.remove("ok", "warn", "over", "none");
   const ratio = tg ? k.total / tg.kcal : 0;
   box.classList.add(!tg ? "none" : ratio > 1 ? "over" : ratio >= 0.87 ? "warn" : "ok");
   $("kMeter").style.width = (tg ? Math.min(100, ratio * 100) : 0) + "%";
   // 内訳(くわしく)
-  const parts = [pateLabel() + " " + r0(k.pate) + "kcal", "ドライ " + r0(k.dry) + "kcal"];
-  if (state.foods.some(f => f.type === "wet")) parts.push("ウエット " + r0(k.wet) + "kcal");
+  const parts = ["ウェット " + r0(k.pate + k.wet) + "kcal", "ドライ " + r0(k.dry) + "kcal"]; // カルカン やわらかパテもウェットに入れる
   parts.push("おやつ " + r0(k.treat) + "kcal");
   $("kcalLine").textContent = "内訳:" + parts.join("・");
   const notes = [];
-  if (k.pateUnknown) notes.push("「仮(ウエット未入力)」:カルカン やわらかパテの1袋あたりのカロリーが未入力のため、その分は入っていません(「フード」タブで入力)");
+  if (k.pateUnknown) notes.push("「仮(カルカン未入力)」:カルカン やわらかパテの1袋あたりのカロリーが未入力のため、その分は入っていません(「フード」タブで入力)");
   if (k.unknown && !k.pateUnknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
   if (k.est) notes.push("「推定」:目分量のぶんは、いつもの量で換算したカロリーです");
   if (!tg) notes.push("目安は、「猫」タブで体重を記録すると出ます");
@@ -569,7 +566,7 @@ function dryAvg(fid, now) {
   const span = Math.max(1, Math.min(n, Math.round((keyToDate(today) - keyToDate(first)) / 86400000) + 1));
   return sum / span;
 }
-// ウエットは、在庫を「個(袋)」の数で見せる(中は g のまま持つ。1つ分のg数で割る)
+// ウェットは、在庫を「個(袋)」の数で見せる(中は g のまま持つ。1つ分のg数で割る)
 const wetCount = (f, g) => f && f.type === "wet" && f.gPerBag ? Math.round(g / f.gPerBag * 10) / 10 : null;
 function dryInfo(f, now) {
   const s = state.ds[f.fid];
@@ -601,7 +598,7 @@ function renderDry() {
   const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.type, f.usual, f.gPerBag]));
   if (key !== dryKey) {
     dryKey = key; box.innerHTML = "";
-    if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウエットは、下のボタンで登録します。"));
+    if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウェットは、下のボタンで登録します。"));
     foods.forEach(f => {
       const item = h("div", "dry-item"); item.dataset.fid = f.fid;
       const nm = h("div", "dry-name", f.name); nm.appendChild(h("span", "chip-type t-" + f.type, TYPE_LABEL[f.type])); item.appendChild(nm);
@@ -665,18 +662,18 @@ function renderPlan() {
   for (let n = 1; n <= Math.floor(lim); n++) bagsList.push(n);
   if (lim !== Math.floor(lim) && lim > 0) bagsList.push(lim);
   if (!bagsList.length) bagsList.push(lim);
-  box.appendChild(h("p", "note", "1日の目安 " + r0(tg.kcal) + "kcal(" + (tg.vet ? "獣医さん確認" : "推定") + ")から、ウエット(パテ)の分を引いた残りをドライにする場合の量です。1回あたりは、1日の食事回数(" + meals + "回・設定で変更)で割った目安です。"));
+  box.appendChild(h("p", "note", "1日の目安 " + r0(tg.kcal) + "kcal(" + (tg.vet ? "獣医さん確認" : "推定") + ")から、カルカン やわらかパテの分を引いた残りをドライにする場合の量です。1回あたりは、1日の食事回数(" + meals + "回・設定で変更)で割った目安です。"));
   dries.forEach(f => {
     const pg = kcalPerG(f);
     box.appendChild(h("div", "plan-name", f.name));
     if (!pg) { box.appendChild(h("p", "note warn-note", "1袋あたりのカロリーと1袋のg数を入れると出ます(仮)")); return; }
-    const head = h("div", "krow khead plan-row"); ["ウエット(パテ)", "ドライ1日", "1回あたり"].forEach(x => head.appendChild(h("span", null, x))); box.appendChild(head);
+    const head = h("div", "krow khead plan-row"); ["カルカン", "ドライ1日", "1回あたり"].forEach(x => head.appendChild(h("span", null, x))); box.appendChild(head);
     let unknownPate = false;
     bagsList.forEach(n => {
       const pk = pateKcal(toUnits(n));
       const row = h("div", "krow plan-row" + (n === lim ? " cur" : ""));
       row.appendChild(h("span", null, trim(n) + "袋" + (n === lim ? "(上限)" : "")));
-      if (pk === null) { unknownPate = true; row.appendChild(h("span", null, "ウエットのkcal 仮")); row.appendChild(h("span", null, "—")); }
+      if (pk === null) { unknownPate = true; row.appendChild(h("span", null, "カルカンのkcal 仮")); row.appendChild(h("span", null, "—")); }
       else {
         const g = Math.max(0, (tg.kcal - pk) / pg);
         row.appendChild(h("span", "ktot", "約" + r0(g) + "g"));
@@ -686,7 +683,7 @@ function renderPlan() {
     });
     if (unknownPate) box.appendChild(h("p", "note warn-note", "カルカン やわらかパテの1袋あたりのカロリーを入れると出ます(仮)"));
   });
-  box.appendChild(h("p", "note", "ウエット(種類)・おやつは引いていません。食べさせた分は上の「今日あと約○g」で引かれます。体重の増減を見ながら調整してください。"));
+  box.appendChild(h("p", "note", "カルカン以外のウェット・おやつは引いていません。食べさせた分は上の「今日あと約○g」で引かれます。体重の増減を見ながら調整してください。"));
 }
 function askDryBuy(fid) {
   const f = state.foodMap[fid];
@@ -708,7 +705,7 @@ function askDryBuy(fid) {
 const stockText = (f, g) => { const c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(約" + fmtG(g) + "g)"; };
 function askDryRecount(fid) {
   const f = state.foodMap[fid], i = dryInfo(f, Date.now());
-  if (wetCount(f, 1) !== null) { // ウエット:個(袋)の数で入れる。開けて残っているものは小数でよい
+  if (wetCount(f, 1) !== null) { // ウェット:個(袋)の数で入れる。開けて残っているものは小数でよい
     askForm(f.name + " の在庫を数え直す", [{ name: "n", label: "いま実際にある" + f.unit + "の数", help: "開けて残っているものは、0.5 のように小数で入れてください", type: "number", step: "any", value: i.set ? trim(wetCount(f, i.g)) : "", required: true }], v => {
       if (!(v.n >= 0)) { toast(f.unit + "の数を入れてください"); return; }
       const g = Math.round(v.n * f.gPerBag * 10) / 10;
@@ -879,20 +876,17 @@ function askFoodFields(type, f) {
 /* 履歴タブ */
 function renderHistTab() {
   const today = dayKey(Date.now()), t = $("kcalTable"); t.innerHTML = "";
-  const hasWet = state.foods.some(f => f.type === "wet");
-  const cols = hasWet ? "1.5fr 1.4fr 1fr 1.3fr 1fr 1.6fr" : "";
-  t.classList.toggle("dense", hasWet);
-  const head = h("div", "krow khead"); head.style.gridTemplateColumns = cols;
-  ["日", hasWet ? "ウエット\n(パテ)" : pateLabel(), "ドライ"].concat(hasWet ? ["ウエット"] : [], ["おやつ", "合計"]).forEach(x => head.appendChild(h("span", null, x)));
+  // 種類ごとの列(カルカン やわらかパテも、ほかのウェットと同じ「ウェット」の列に入れる)
+  const head = h("div", "krow khead");
+  ["日", "ウェット", "ドライ", "おやつ", "合計"].forEach(x => head.appendChild(h("span", null, x)));
   t.appendChild(head);
   for (let i = 0; i < 14; i++) {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
-    const row = h("div", "krow"); row.style.gridTemplateColumns = cols;
+    const row = h("div", "krow");
     row.appendChild(h("span", null, keyLabel(k)));
     const kc = (n, cls, tag) => { const s = h("span", cls, String(r0(n))); s.appendChild(h("small", "kunit", "kcal")); if (tag) s.appendChild(h("small", "ktag", tag)); return s; };
-    row.appendChild(kc(c.pate));
+    row.appendChild(kc(c.pate + c.wet));
     row.appendChild(kc(c.dry));
-    if (hasWet) row.appendChild(kc(c.wet));
     row.appendChild(kc(c.treat));
     row.appendChild(kc(c.total, "ktot", c.unknown ? "仮" : c.est ? "推定" : ""));
     t.appendChild(row);
@@ -916,9 +910,9 @@ function renderHistTab() {
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
 const gText = (id, g) => { const f = state.foodMap[id], c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(" + fmtG(g) + "g)"; };
 const EV_TEXT = {
-  f: e => "ウエット " + fmtBag(e.u),
-  b: e => "ウエットを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
-  r: e => "ウエットの在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
+  f: e => fname("pate") + " " + fmtBag(e.u),
+  b: e => fname("pate") + " を買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
+  r: e => fname("pate") + " の在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + gText(e.f, e.g) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   tb: e => fname(e.f) + " を買った " + trim(e.n || 1) + unitOfFood(e.f) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
@@ -1476,7 +1470,7 @@ function applyPresets() {
    (https://europeanpetfood.org/wp-content/uploads/2025/09/FEDIAF-Nutritional-Guidelines_2025-ONLINE.pdf)
    の表 III-4b「Recommended nutrient levels for complete cat food / Unit per 1000 kcal of metabolisable energy (ME)」(18〜19ページ)の成猫の列。
    min100=「100 kcal/kg^0.67 を基にした最低の推奨量」(ふつうの活動量)/ min75=「75 kcal/kg^0.67 を基にした最低の推奨量」(あまり動かない猫向けの高め)/ max=最大(表にあるものだけ)。
-   単位は g/1000kcal。タウリンはドライとウエット(缶詰)で基準が違う。
+   単位は g/1000kcal。タウリンはドライとウェット(缶詰)で基準が違う。
    注意:表の「カルシウム 2.50」「リン 2.10」は子猫・妊娠授乳期の最低量で、成猫の最大ではない(成猫の最大は無い。あるのは Ca/P 比の上限だけ)。2026-11-28 に読み違いを直した。
    成猫で「最大」が表にある成分は、ここで使っている7成分には無い。 */
 const NUTR = [
@@ -1493,7 +1487,7 @@ const P_CAUTION = 1.5;  // 表の注 f:無機のリン化合物が 1.5g/1000kcal
 const CAP_RATIO = 2;    // Ca/P 比:表では成猫は 1/1 以上、2/1 まで(N)
 const NUTRI_DAYS = 7, NUTRI_MIN_DAYS = 3;
 
-// ある日に食べたもの(パテ・ドライ・ウエット・おやつ)。g と kcal は、わかるときだけ入る
+// ある日に食べたもの(パテ・ドライ・ウェット・おやつ)。g と kcal は、わかるときだけ入る
 function intakeOfDay(key) {
   const items = [];
   const pu = state.logs.filter(l => dayKey(l.t) === key).reduce((a, l) => a + l.u, 0), pf = state.foodMap.pate;
