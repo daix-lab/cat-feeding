@@ -485,7 +485,7 @@ function askTime(title, label, value, onOk) {
 }
 
 /* ---------- フード・カロリー・ドライ・おやつ ---------- */
-const TYPE_LABEL = { pate: "パテ", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
+const TYPE_LABEL = { pate: "ウエット", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
 const isG = ty => ty === "dry" || ty === "wet"; // グラムで記録し、袋で在庫を持つ種類
 function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const r0 = n => Math.round(n);
