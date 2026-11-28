@@ -204,14 +204,14 @@ function render() {
   if (used > lim) card.classList.add("over");
   else if (used >= lim * 0.87) card.classList.add("warn");
   else card.classList.add("ok");
-  $("remainLab").textContent = remain >= 0 ? "今日あと(上限まで)" : "上限を超えた";
+  $("remainLab").textContent = remain >= 0 ? "今日の上限まで あと" : "上限を超えた";
   $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
   // 「あと」をボタンで入れる目安(1袋・1/2袋・1/3袋・1/4袋のどれで足りるか。ボタンに無い端数は「残ります」と出す)
   let hint = "";
   if (remain > 0) {
     let r = remain; const parts = [];
     [12, 6, 4, 3].forEach(b => { let c = 0; while (r >= b) { r -= b; c++; } if (c) parts.push(fmtBag(b) + (c > 1 ? "×" + c : "")); });
-    hint = parts.length ? "ボタンなら " + parts.join(" + ") + (r > 0 ? "(端数の " + fmtBag(r) + " ぶんはボタンなし)" : "") : "あと" + fmtBag(r) + "(ボタンより少なめです)";
+    hint = parts.length ? "ボタンで押せるのは " + parts.join(" + ") + " まで" + (r > 0 ? "(" + fmtBag(r) + "のボタンはありません)" : "") : fmtBag(r) + "は少なめです(" + fmtBag(r) + "のボタンはありません)";
   }
   $("remainHint").textContent = hint;
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
@@ -225,16 +225,16 @@ function render() {
   // 在庫
   if (!state.stockSet) {
     $("stockLine").textContent = "在庫 まだ未入力";
-    $("stockNote").textContent = "「在庫を数え直す」で、いまある袋の数を入れてください。";
+    $("stockNote").textContent = "「在庫を数え直す」で、未開封の袋の数と、開けている袋の残りを入れてください。";
   } else {
     const days = limitUnits() ? state.stock / limitUnits() : 0;
-    $("stockLine").textContent = "在庫 あと" + fmtBag(state.stock) + "(約" + trim(days) + "日分)";
-    $("stockNote").textContent = "ごはんを記録すると自動で減ります(1日 " + fmtBag(limitUnits()) + " で計算)。";
+    $("stockLine").textContent = "未開封 " + Math.floor(state.stock / U) + "袋";
+    $("stockNote").textContent = "全部で約" + trim(days) + "日分(1日 " + fmtBag(limitUnits()) + "で計算)";
   }
 
   // いまの袋の残り(在庫の合計を1袋=12で割った余り。在庫が合っている前提の計算)
   const openRem = state.stockSet && state.stock > 0 ? state.stock % U : 0;
-  $("openBagLine").textContent = openRem ? "いまの袋 あと" + fmtBag(openRem) + "(開けている袋の残り)" : "";
+  $("openBagLine").textContent = state.stockSet ? "開けている袋の残り " + (openRem ? fmtBag(openRem) : "なし") : "";
   renderOpenRest(openRem);
   $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
 
@@ -255,9 +255,8 @@ function renderOpenRest(rem) {
   const box = $("openRestBox"); box.innerHTML = "";
   box.hidden = !rem; if (!rem) return;
   const head = h("div", "open-rest-head");
-  head.appendChild(h("div", "open-rest-title", "いま開けている袋の残り " + fmtBag(rem)));
-  const fix = h("button", "undo-mini", "ちがう?直す"); fix.type = "button"; fix.addEventListener("click", askOpenBag);
-  head.appendChild(fix); box.appendChild(head);
+  head.appendChild(h("div", "open-rest-title", "開けている袋の残り " + fmtBag(rem)));
+  box.appendChild(head);
   box.appendChild(h("div", "open-rest-sub", "使い切って次の袋に替えるとき、下を1回押します"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
@@ -271,14 +270,20 @@ function renderOpenRest(rem) {
   [3, 4, 6].forEach(x => { if (state.stock >= rem + x) mk("残り + " + fmtBag(x), rem + x); }); // 次の袋がある分だけ
   box.appendChild(grid);
 }
-// いま開けている袋の残りを、実際に合わせて直す(袋の数はそのまま、端数だけ置き換える)
-function askOpenBag() {
-  const whole = Math.floor(state.stock / U) * U, cur = state.stock - whole;
-  const opts = []; for (let i = 0; i < U; i++) opts.push([String(i), i ? fmtBag(i) : "ほぼ空(0)"]);
-  askForm("いま開けている袋の残り", [
-    { name: "u", label: "実際の残り", type: "select", options: opts, value: String(cur) },
-    { type: "note", help: "ほかの袋(未開封)の数は変えません。計算上の残りがずれていたときに直します。" }
-  ], v => { const u = Number(v.u); addEvent({ id: newId(), k: "r", t: Date.now(), u: whole + u }); toast("いまの袋の残りを " + (u ? fmtBag(u) : "ほぼ空") + " にしました"); });
+// 在庫を数え直す:未開封の袋の数と、開けている袋の残りを別々に入れる(合計 = 未開封×12 + 残り)
+function askRecount() {
+  const whole = state.stockSet ? Math.floor(state.stock / U) : "", cur = state.stockSet ? state.stock % U : 0;
+  const rest = [[0, "なし"], [2, "1/6袋"], [3, "1/4袋"], [4, "1/3袋"], [6, "1/2袋"], [8, "2/3袋"], [9, "3/4袋"]];
+  if (!rest.some(r => r[0] === cur)) rest.push([cur, fmtBag(cur)]);
+  askForm("在庫を数え直す", [
+    { name: "n", label: "未開封の袋 ○袋", type: "number", step: "1", value: whole, required: true },
+    { name: "r", label: "開けている袋の残り", type: "select", options: rest.sort((x, y) => x[0] - y[0]).map(([v, t]) => [String(v), t]), value: String(cur) }
+  ], v => {
+    const n = Math.floor(v.n);
+    if (!(n >= 0)) { toast("未開封の袋の数を入れてください"); return; }
+    const u = n * U + Number(v.r);
+    addEvent({ id: newId(), k: "r", t: Date.now(), u }); toast("在庫を 未開封 " + n + "袋 + 開けている袋 " + (Number(v.r) ? fmtBag(Number(v.r)) : "なし") + " にしました");
+  });
 }
 // 食べたものの全記録(パテ・ドライ・ウエット・おやつ)を時刻順に。raw は元のできごと
 function allEntries() {
@@ -1637,9 +1642,7 @@ async function init() {
   document.querySelectorAll(".rec").forEach(b => b.addEventListener("click", () => record(Number(b.dataset.u))));
   document.querySelectorAll(".buy[data-n]").forEach(b => b.addEventListener("click", () => askBuy(Number(b.dataset.n))));
   $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) askBuy(v); }));
-  $("btnRecount").addEventListener("click", () => askNumber("在庫を数え直す", "いま実際にある袋の数", state.stockSet ? trim(state.stock / U) : "", "any", v => {
-    addEvent({ id: newId(), k: "r", t: Date.now(), u: toUnits(v) }); toast("在庫を " + fmtBag(toUnits(v)) + " にしました");
-  }));
+  $("btnRecount").addEventListener("click", askRecount);
   $("btnUndo").addEventListener("click", undo);
   $("btnUndoTreat").addEventListener("click", undoTreat);
   $("btnOldStock").addEventListener("click", askOldStock);
