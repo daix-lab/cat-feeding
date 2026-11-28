@@ -67,7 +67,7 @@ small { font-size: .75em; }
 .hint li:last-child { border-bottom: 0; }
 
 /* 在庫 */
-.stock-line { font-size: 22px; font-weight: 800; }
+.stock-line { font-size: min(20px, 4.4vw); font-weight: 800; white-space: nowrap; }
 .buy-row { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 10px; align-items: center; margin-top: 14px; }
 .buy-label { font-weight: 700; }
 .buy { min-height: 52px; border: 0; border-radius: 14px; background: #3f8f5a; color: #fff; font-size: 19px; font-weight: 800; box-shadow: 0 3px 0 #2c6a41; }
@@ -131,7 +131,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #f1e6d3; color: #3b2a1a; font-size: 18px; font-weight: 800; border: 0; }
 .chip-time { background: #fff3dc; border: 2px solid #f59e0b; }
 .chip-time:active { background: #fde7b8; }
-.lastday { margin-top: 10px; border-top: 1px solid #eadfcc; padding-top: 8px; }
+.lastday { margin-top: 6px; }
 .lastday-head { font-size: 13px; color: #7a6650; margin-bottom: 4px; }
 .lastday-row { display: flex; align-items: center; gap: 10px; font-size: 15px; padding: 7px 8px; margin: 0 -8px; border-top: 1px solid #eadfcc; color: #5a4630; border-radius: 8px; }
 .lastday-row.is-last { font-weight: 800; color: #3b2a1a; background: #fff3dc; }
@@ -254,11 +254,11 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .kbox { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e8d9bf; }
 .k3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
 .k3 .k-mid { text-align: center; }
-.k-val { font-size: 22px; font-weight: 800; line-height: 1.2; color: #3b2a1a; }
+.k-val { font-size: 17px; font-weight: 800; line-height: 1.2; color: #3b2a1a; }
 .k-unit { font-size: 12px; font-weight: 700; margin-left: 2px; color: #8a6a42; }
 .k-sub { font-size: 12px; font-weight: 700; color: #8a6a42; }
 .kbox .tag-kari { margin-left: 4px; vertical-align: middle; }
-.kmeter { height: 10px; background: #f1e6d3; border-radius: 6px; overflow: hidden; margin: 8px 0 2px; }
+.kmeter { height: 7px; background: #f1e6d3; border-radius: 6px; overflow: hidden; margin: 8px 0 2px; }
 .kmeter-fill { height: 100%; width: 0; border-radius: 6px; transition: width .3s; }
 #kcalBox.ok .kmeter-fill { background: #0f6b2e; }
 #kcalBox.warn .kmeter-fill { background: #f5b301; }

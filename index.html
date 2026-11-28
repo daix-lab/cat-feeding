@@ -63,8 +63,8 @@
 
   <section class="card">
     <div id="lastTime" class="last">前回 —</div>
-    <div id="lastChips" class="chips"><span id="lastAmt" class="chip"></span><button id="btnEditTime" class="chip chip-time" type="button" aria-label="前回の時刻を直す"></button></div>
     <div id="lastDay" class="lastday" hidden></div>
+    <div id="lastChips" class="chips"><span id="lastAmt" class="chip"></span><button id="btnEditTime" class="chip chip-time" type="button" aria-label="前回の時刻を直す"></button></div>
   </section>
 
   <section class="card">
@@ -76,6 +76,11 @@
       <button class="rec" data-u="12" type="button">1<small>袋</small></button>
     </div>
     <button id="btnUndo" class="undo" type="button">↩ 取り消し（直前の1件）</button>
+  </section>
+
+  <section class="card">
+    <div class="card-title">おやつ（1回押すだけ）</div>
+    <div id="treatList" class="treat-grid"></div>
   </section>
 
   <section class="card">
@@ -101,11 +106,6 @@
   <section class="card">
     <div class="card-title">ドライの1日の目安量</div>
     <div id="planBody"></div>
-  </section>
-
-  <section class="card">
-    <div class="card-title">おやつ（1回押すだけ）</div>
-    <div id="treatList" class="treat-grid"></div>
   </section>
 
   <section class="card">
