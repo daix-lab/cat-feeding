@@ -4,9 +4,10 @@ const U = 12;
 const KEY = "catFeeding.v1";
 const DEFAULTS = () => ({
   settings: { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80 }, // price は仮の値
-  logs: [],          // {id, t(ms), u(12分の1袋), d(在庫から実際に引いた量)}
+  logs: [],          // {id, t(ms), u(12分の1袋), d(在庫から実際に引いた量), c(その分の円), parts([量,値段]の並び)}
   stock: 0,          // 12分の1袋
   stockSet: false,   // 在庫を一度でも入力したか
+  lots: [],          // 在庫の中身 {u(12分の1袋), p(1袋の値段)}。先に買った袋から使う
   rewardDays: {},    // {"2026-11-28": true}
   nextId: 1
 });
@@ -32,12 +33,21 @@ function normalize(o) {
   b.settings = s;
   b.logs = (Array.isArray(o.logs) ? o.logs : [])
     .filter(l => l && isFinite(l.t) && isFinite(l.u))
-    .map(l => ({ id: l.id, t: Number(l.t), u: Math.round(l.u), d: isFinite(l.d) ? Math.round(l.d) : Math.round(l.u) }));
+    .map(l => {
+      const x = { id: l.id, t: Number(l.t), u: Math.round(l.u), d: isFinite(l.d) ? Math.round(l.d) : Math.round(l.u) };
+      if (isFinite(l.c)) x.c = Number(l.c);
+      if (Array.isArray(l.parts)) x.parts = l.parts.filter(q => Array.isArray(q) && q[0] > 0 && isFinite(q[1])).map(q => [Math.round(q[0]), Number(q[1])]);
+      return x;
+    });
   let maxId = 0;
   b.logs.forEach(l => { if (!isFinite(l.id)) l.id = 0; maxId = Math.max(maxId, l.id); });
   b.logs.forEach(l => { if (!l.id) l.id = ++maxId; });
   b.stock = Math.max(0, Math.round(Number(o.stock) || 0));
   b.stockSet = !!o.stockSet;
+  b.lots = (Array.isArray(o.lots) ? o.lots : []).filter(x => x && x.u > 0 && isFinite(x.p)).map(x => ({ u: Math.round(x.u), p: Number(x.p) }));
+  let sumLots = b.lots.reduce((a, x) => a + x.u, 0);
+  if (sumLots < b.stock) b.lots.push({ u: b.stock - sumLots, p: b.settings.price });
+  else while (sumLots > b.stock && b.lots.length) { const x = b.lots[0], c = Math.min(x.u, sumLots - b.stock); x.u -= c; sumLots -= c; if (!x.u) b.lots.shift(); }
   b.rewardDays = (o.rewardDays && typeof o.rewardDays === "object") ? o.rewardDays : {};
   b.nextId = Math.max(maxId + 1, Number(o.nextId) || 1);
   return b;
@@ -108,7 +118,7 @@ function render() {
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
-  $("cutNote").textContent = "1日の区切りは朝" + state.settings.cutoff + "時です(いまは「" + keyLabel(today) + "」の分)";
+  $("cutNote").textContent = "1日の区切りは午前" + state.settings.cutoff + "時です(いまは「" + keyLabel(today) + "」の分)";
 
   // 前回
   renderLast(now);
@@ -188,16 +198,16 @@ function renderHistory(today, totals) {
 
   // 今月
   const ym = today.slice(0, 7);
-  let over = 0, sumU = 0;
+  let over = 0, sumC = 0;
   for (const k of Object.keys(totals)) {
-    if (k.startsWith(ym)) { sumU += totals[k]; if (totals[k] > dayLimit(k)) over++; }
+    if (k.startsWith(ym) && totals[k] > dayLimit(k)) over++;
   }
+  for (const l of state.logs) if (dayKey(l.t).startsWith(ym)) sumC += logCost(l);
   const rewards = Object.keys(state.rewardDays).filter(k => k.startsWith(ym) && state.rewardDays[k]).length;
   $("statOver").textContent = over;
   $("statReward").textContent = rewards;
-  const price = state.settings.price;
-  if (price > 0) {
-    $("statCost").textContent = Math.round(sumU / U * price).toLocaleString("ja-JP");
+  if (sumC > 0 || state.settings.price > 0) {
+    $("statCost").textContent = Math.round(sumC).toLocaleString("ja-JP");
     $("statCostUnit").textContent = "円";
     $("statCostLabel").textContent = "今月のコスト";
   } else {
@@ -207,9 +217,21 @@ function renderHistory(today, totals) {
 }
 
 /* ---------- 操作 ---------- */
+// 先に買った袋から使う。使った分の円と内訳を返す(足りない分は「いつもの値段」で計算)
+function takeLots(u) {
+  let need = u, cost = 0; const parts = [];
+  while (need > 0 && state.lots.length) {
+    const lot = state.lots[0], t = Math.min(need, lot.u);
+    parts.push([t, lot.p]); cost += t / U * lot.p; lot.u -= t; need -= t;
+    if (!lot.u) state.lots.shift();
+  }
+  return { d: u - need, cost: cost + need / U * state.settings.price, parts };
+}
+const logCost = l => isFinite(l.c) ? l.c : l.u / U * state.settings.price;
 function record(u) {
-  const d = Math.min(state.stock, u);
-  state.logs.push({ id: state.nextId++, t: Date.now(), u, d });
+  const r = takeLots(u);
+  const d = r.d;
+  state.logs.push({ id: state.nextId++, t: Date.now(), u, d, c: r.cost, parts: r.parts });
   state.stock -= d;
   save(); render();
   if (navigator.vibrate) navigator.vibrate(30);
@@ -223,12 +245,19 @@ function undo() {
   state.logs.forEach((l, i) => { if (l.t >= state.logs[idx].t) idx = i; });
   const [l] = state.logs.splice(idx, 1);
   state.stock += l.d;
+  if (l.parts && l.parts.length) l.parts.slice().reverse().forEach(q => state.lots.unshift({ u: q[0], p: q[1] }));
+  else if (l.d > 0) state.lots.unshift({ u: l.d, p: state.settings.price });
   save(); render();
   toast(fmtBag(l.u) + " の記録を取り消しました");
 }
-function buy(bags) {
-  state.stock += toUnits(bags); state.stockSet = true;
-  save(); render(); toast(bags + "袋 買い足しました");
+function buy(bags, price) {
+  const u = toUnits(bags);
+  state.stock += u; state.stockSet = true; state.settings.price = price;
+  state.lots.push({ u, p: price });
+  save(); render(); toast(bags + "袋(1袋 " + price + "円)買い足しました");
+}
+function askBuy(bags) {
+  askNumber(bags + "袋 買いました", "1袋の値段(円)", state.settings.price, "any", p => { if (p > 0) buy(bags, p); else toast("値段を入れてください"); });
 }
 
 let toastTimer;
@@ -302,12 +331,14 @@ function importBackup(file) {
 /* ---------- 起動 ---------- */
 function init() {
   const sel = $("setCutoff");
-  for (let h = 0; h < 24; h++) { const o = document.createElement("option"); o.value = h; o.textContent = "朝" + h + "時"; sel.appendChild(o); }
+  for (let h = 0; h < 24; h++) { const o = document.createElement("option"); o.value = h; o.textContent = "午前" + h + "時"; sel.appendChild(o); }
   document.querySelectorAll(".rec").forEach(b => b.addEventListener("click", () => record(Number(b.dataset.u))));
-  document.querySelectorAll(".buy[data-n]").forEach(b => b.addEventListener("click", () => buy(Number(b.dataset.n))));
-  $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) buy(v); }));
+  document.querySelectorAll(".buy[data-n]").forEach(b => b.addEventListener("click", () => askBuy(Number(b.dataset.n))));
+  $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) askBuy(v); }));
   $("btnRecount").addEventListener("click", () => askNumber("在庫を数え直す", "いま実際にある袋の数", state.stockSet ? trim(state.stock / U) : "", "any", v => {
-    state.stock = toUnits(v); state.stockSet = true; save(); render(); toast("在庫を " + fmtBag(state.stock) + " にしました");
+    const nu = toUnits(v), diff = nu - state.stock;
+    if (diff < 0) takeLots(-diff); else if (diff > 0) state.lots.push({ u: diff, p: state.settings.price });
+    state.stock = nu; state.stockSet = true; save(); render(); toast("在庫を " + fmtBag(state.stock) + " にしました");
   }));
   $("btnUndo").addEventListener("click", undo);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
