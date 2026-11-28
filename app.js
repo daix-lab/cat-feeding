@@ -364,20 +364,15 @@ function record(u) {
   const used = dayTotals()[today] || 0;
   toast(fmtBag(u) + " 記録しました" + (used > dayLimit(today) ? "(上限を超えました)" : ""));
 }
+// 取り消しは1つ:ウェット・ドライ・おやつのうち、いちばん新しい記録を1件消す(2026-11-28)
 function undo() {
-  if (!state.logs.length) { toast("取り消せる記録がありません"); return; }
-  const last = state.logs[state.logs.length - 1];
+  const all = allEntries();
+  if (!all.length) { toast("取り消せる記録がありません"); return; }
+  const last = all[all.length - 1];
+  const KIND = { pate: "ウェット", dry: "ドライ", wet: "ウェット", treat: "おやつ" };
   events = events.filter(e => e !== last.raw); refresh();
   store.remove(last.raw);
-  toast(fmtBag(last.u) + " の記録を取り消しました");
-}
-function undoTreat() {
-  if (!state.treats.length) { toast("取り消せるおやつの記録がありません"); return; }
-  const last = state.treats[state.treats.length - 1];
-  const f = state.foodMap[last.f];
-  events = events.filter(e => e !== last.raw); refresh();
-  store.remove(last.raw);
-  toast((f ? f.name + " " : "") + last.n + "回 の記録を取り消しました");
+  toast(KIND[last.kind] + " " + (last.name ? last.name + " " : "") + last.amt + " の記録を取り消しました");
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
 function editLastTime(entry) {
@@ -1713,7 +1708,6 @@ async function init() {
   $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) askBuy(v); }));
   $("btnRecount").addEventListener("click", askRecount);
   $("btnUndo").addEventListener("click", undo);
-  $("btnUndoTreat").addEventListener("click", undoTreat);
   $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {
