@@ -209,3 +209,8 @@ small { font-size: .75em; }
 .photo-btns { flex: 1; min-width: 0; }
 .photo-btns .outline { margin-top: 0; margin-bottom: 8px; }
 a.tel { color: #1a5fb4; text-decoration: underline; }
+
+.t-wet { background: #dbe9f7; color: #1a4f87; }
+.dry-name .chip-type { margin-left: 8px; vertical-align: middle; }
+.food-detail { margin-top: 8px; font-size: 14px; }
+.food-detail summary { font-weight: 700; color: #8a6a42; min-height: 36px; display: flex; align-items: center; }

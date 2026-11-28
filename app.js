@@ -1,7 +1,7 @@
 /* ごはん記録。記録は「できごと」の並び(store.js が保存・共有する)。
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
-   (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライを食べた{f,g,m(w=計量 e=目分量)}
+   (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウエットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
@@ -94,7 +94,7 @@ function derive(list, rawSettings) {
     const d = foodDefs[id];
     if (d.del) continue;
     const f = { fid: id, name: d.name || "(名前なし)", type: d.type, gPerBag: num(d.gPerBag), kcalBag: num(d.kcalBag) || (num(d.kcal100) && num(d.gPerBag) ? num(d.kcal100) * num(d.gPerBag) / 100 : null), kcalUse: num(d.kcalUse),
-      price: num(d.price), shop: d.shop || "", usual: num(d.usual) };
+      price: num(d.price), shop: d.shop || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
     foodMap[id] = f; foods.push(f);
   }
   return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds, cat, weights, bcs,
@@ -395,7 +395,8 @@ function askTime(title, label, value, onOk) {
 }
 
 /* ---------- フード・カロリー・ドライ・おやつ ---------- */
-const TYPE_LABEL = { pate: "パテ", dry: "ドライ", treat: "おやつ" };
+const TYPE_LABEL = { pate: "パテ", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
+const isG = ty => ty === "dry" || ty === "wet"; // グラムで記録し、袋で在庫を持つ種類
 function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const r0 = n => Math.round(n);
 const fmtG = g => String(Math.round(g * 10) / 10);
@@ -408,13 +409,13 @@ function pateKcal(u) {
 }
 // ある日のカロリー。unknown=カロリー未入力のフードを含む(仮)/ est=目分量を含む(推定)
 function kcalOfDay(key) {
-  let pate = 0, dry = 0, treat = 0, unknown = false, est = false;
+  let pate = 0, dry = 0, wet = 0, treat = 0, unknown = false, est = false;
   const pu = state.logs.filter(l => dayKey(l.t) === key).reduce((a, l) => a + l.u, 0);
   if (pu > 0) { const k = pateKcal(pu); if (k == null) unknown = true; else pate = k; }
   for (const d of state.dryFeeds) {
     if (dayKey(d.t) !== key) continue;
     const f = state.foodMap[d.f]; if (!f) continue;
-    if (!f.kcalBag || !f.gPerBag) unknown = true; else dry += d.g * f.kcalBag / f.gPerBag;
+    if (!f.kcalBag || !f.gPerBag) unknown = true; else if (f.type === "wet") wet += d.g * f.kcalBag / f.gPerBag; else dry += d.g * f.kcalBag / f.gPerBag;
     if (d.m === "e") est = true;
   }
   for (const x of state.treats) {
@@ -422,7 +423,7 @@ function kcalOfDay(key) {
     const f = state.foodMap[x.f]; if (!f) continue;
     if (!f.kcalUse) unknown = true; else treat += x.n * f.kcalUse;
   }
-  return { pate, dry, treat, total: pate + dry + treat, unknown, est };
+  return { pate, dry, wet, treat, total: pate + dry + wet + treat, unknown, est };
 }
 // 1日の目安カロリー(段階2で体重から計算する)。まだ出せないときは null
 function targetKcal() { return targetKcalImpl(); }
@@ -431,7 +432,7 @@ function renderKcal(today) {
   const k = kcalOfDay(today), tg = targetKcal();
   let s = "今日 合計" + r0(k.total) + (k.unknown ? "(仮)" : "");
   s += tg ? " / 目安" + r0(tg.kcal) + "kcal" : " / 目安:体重の入力待ち";
-  s += "(パテ" + r0(k.pate) + "・ドライ" + r0(k.dry) + "・おやつ" + r0(k.treat) + ")";
+  s += "(パテ" + r0(k.pate) + "・ドライ" + r0(k.dry) + (state.foods.some(f => f.type === "wet") ? "・ウエット" + r0(k.wet) : "") + "・おやつ" + r0(k.treat) + ")";
   $("kcalLine").textContent = s;
   const notes = [];
   if (k.unknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
@@ -463,7 +464,7 @@ function alertLines() {
   if (state.stockSet && limitUnits() > 0 && state.stock <= state.settings.alertDays * limitUnits())
     L.push("在庫が残り" + state.settings.alertDays + "日分です。買い足してください");
   for (const f of state.foods) {
-    if (f.type !== "dry") continue;
+    if (!isG(f.type)) continue;
     const i = dryInfo(f, Date.now());
     if (i.alert) L.push(f.name + "の在庫が残り約" + Math.ceil(i.days) + "日分です(推定)。買い足してください");
   }
@@ -477,14 +478,14 @@ function renderAlerts() {
 
 let dryKey = "";
 function renderDry() {
-  const foods = state.foods.filter(f => f.type === "dry"), box = $("dryList");
-  const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.usual, f.gPerBag]));
+  const foods = state.foods.filter(f => isG(f.type)), box = $("dryList");
+  const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.type, f.usual, f.gPerBag]));
   if (key !== dryKey) {
     dryKey = key; box.innerHTML = "";
-    if (!foods.length) box.appendChild(h("p", "note", "ドライフードは「フード」タブで登録します。"));
+    if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウエットは「フード」タブで登録します。"));
     foods.forEach(f => {
       const item = h("div", "dry-item"); item.dataset.fid = f.fid;
-      item.appendChild(h("div", "dry-name", f.name));
+      const nm = h("div", "dry-name", f.name); nm.appendChild(h("span", "chip-type t-" + f.type, TYPE_LABEL[f.type])); item.appendChild(nm);
       const st = h("div", "dry-stock"); st.dataset.role = "stock"; item.appendChild(st);
       const usual = h("button", "dry-usual"); usual.type = "button";
       usual.textContent = f.usual ? "いつもの量 " + fmtG(f.usual) + "g" : "いつもの量が未登録";
@@ -585,13 +586,19 @@ function renderFoods() {
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
     rows.push(["1袋の値段", price ? trim(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
-    if (f.type === "dry") rows.push(["いつもの量", f.usual ? fmtG(f.usual) + "g" : null]);
+    if (isG(f.type)) rows.push(["いつもの量", f.usual ? fmtG(f.usual) + "g" : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab));
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab !== "1袋の値段" && lab !== "1袋") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
+    if (f.ingredients || f.analysis) {
+      const dt = h("details", "food-detail"); dt.appendChild(h("summary", null, "原材料・成分"));
+      if (f.ingredients) { dt.appendChild(h("div", "memo-lab", "原材料")); dt.appendChild(h("div", "memo-val", f.ingredients)); }
+      if (f.analysis) { dt.appendChild(h("div", "memo-lab", "成分")); dt.appendChild(h("div", "memo-val", f.analysis)); }
+      c.appendChild(dt);
+    }
     if (f.type === "pate") c.appendChild(h("p", "note", "今の「ごはん記録・在庫・コスト」とつながっています(パテのカロリーは1袋あたりのkcalで計算)。"));
     if (f.type !== "treat" && !f.kcalBag) c.appendChild(h("p", "note warn-note", "1袋あたりのカロリーは、公式サイトの値を見て入力してください。入力するまで「仮」です。"));
     if (f.type === "treat" && !f.kcalUse) c.appendChild(h("p", "note warn-note", "1回あたりのカロリーを入力するまで「仮」です。"));
@@ -602,9 +609,10 @@ function renderFoods() {
 }
 function askFood(f) {
   if (f) return askFoodFields(f.type, f);
-  const nDry = state.foods.filter(x => x.type === "dry").length;
-  askForm("フードを登録する", [{ name: "type", label: "種類", type: "select", options: [["dry", "ドライ" + (nDry >= 4 ? "(4種類まで)" : "")], ["treat", "おやつ"]], value: "dry" }], v => {
-    if (v.type === "dry" && nDry >= 4) { toast("ドライは4種類までです"); return; }
+  const cnt = ty => state.foods.filter(x => x.type === ty).length;
+  const opt = ty => [ty, TYPE_LABEL[ty] + (cnt(ty) >= 4 ? "(4種類まで)" : "")];
+  askForm("フードを登録する", [{ name: "type", label: "種類", type: "select", options: [opt("dry"), opt("wet"), ["treat", "おやつ"]], value: "dry" }], v => {
+    if (v.type !== "treat" && cnt(v.type) >= 4) { toast(TYPE_LABEL[v.type] + "は4種類までです"); return; }
     setTimeout(() => askFoodFields(v.type, null), 50);
   });
 }
@@ -612,16 +620,20 @@ function askFoodFields(type, f) {
   const fields = [{ name: "name", label: "商品名", type: "text", value: f ? f.name : "", required: true }];
   if (type === "treat") fields.push({ name: "kcalUse", label: "1個または1回あたりのカロリー(kcal)", help: "袋の裏を見て入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalUse || "" });
   else {
-    fields.push({ name: "gPerBag", label: "1袋のg数", type: "number", step: "any", value: f && f.gPerBag || "", required: type === "dry" });
+    fields.push({ name: "gPerBag", label: "1袋のg数", type: "number", step: "any", value: f && f.gPerBag || "", required: isG(type) });
     fields.push({ name: "kcalBag", label: "1袋あたりのカロリー(kcal)", help: "公式サイトの「1袋あたり」のカロリーを入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalBag || "" });
   }
   fields.push({ name: "price", label: "1袋の値段(円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) || "" });
-  if (type === "dry") fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
+  if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
+  fields.push({ name: "ingredients", label: "原材料(任意)", help: "袋や公式サイトの「原材料」をそのまま写してください", type: "textarea", value: f && f.ingredients || "" });
+  fields.push({ name: "analysis", label: "成分(任意)", help: "粗たんぱく質・粗脂肪・水分など、袋や公式サイトの「成分」を写してください", type: "textarea", value: f && f.analysis || "" });
   askForm(f ? "フードを編集" : (TYPE_LABEL[type] + "を登録"), fields, v => {
     const e = { id: newId(), k: "fd", t: Date.now(), fid: f ? f.fid : newId(), type, name: v.name.trim() };
     ["gPerBag", "kcalBag", "kcalUse", "price", "usual"].forEach(k => { if (v[k] > 0) e[k] = Math.round(v[k] * 100) / 100; });
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
+    if (v.ingredients && v.ingredients.trim()) e.ingredients = v.ingredients.trim();
+    if (v.analysis && v.analysis.trim()) e.analysis = v.analysis.trim();
     if (type === "pate") { delete e.price; if (v.price > 0) saveSettings(Object.assign({}, state.settings, { price: Math.round(v.price * 100) / 100 })); }
     addEvent(e); toast("登録しました");
   }, f && f.type !== "pate" ? { onDelete: () => {
@@ -633,15 +645,18 @@ function askFoodFields(type, f) {
 /* 履歴タブ */
 function renderHistTab() {
   const today = dayKey(Date.now()), t = $("kcalTable"); t.innerHTML = "";
-  const head = h("div", "krow khead");
-  ["日", "パテ", "ドライ", "おやつ", "合計"].forEach(x => head.appendChild(h("span", null, x)));
+  const hasWet = state.foods.some(f => f.type === "wet");
+  const cols = hasWet ? "1.3fr 1fr 1fr 1.2fr 1fr 1.5fr" : "";
+  const head = h("div", "krow khead"); head.style.gridTemplateColumns = cols;
+  ["日", "パテ", "ドライ"].concat(hasWet ? ["ウエット"] : [], ["おやつ", "合計"]).forEach(x => head.appendChild(h("span", null, x)));
   t.appendChild(head);
   for (let i = 0; i < 14; i++) {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
-    const row = h("div", "krow");
+    const row = h("div", "krow"); row.style.gridTemplateColumns = cols;
     row.appendChild(h("span", null, keyLabel(k)));
     row.appendChild(h("span", null, r0(c.pate)));
     row.appendChild(h("span", null, r0(c.dry)));
+    if (hasWet) row.appendChild(h("span", null, r0(c.wet)));
     row.appendChild(h("span", null, r0(c.treat)));
     row.appendChild(h("span", "ktot", r0(c.total) + (c.unknown ? " 仮" : c.est ? " 推定" : "")));
     t.appendChild(row);
@@ -677,6 +692,7 @@ const EV_TEXT = {
 };
 
 /* 入力用の小さな画面(複数の項目) */
+let dlg2Handler = null;
 function askForm(title, fields, onOk, opts) {
   opts = opts || {};
   $("dlg2Title").textContent = title;
@@ -698,7 +714,9 @@ function askForm(title, fields, onOk, opts) {
   const dlg = $("dlg2");
   $("dlg2Del").onclick = () => dlg.close("del");
   dlg.onclose = null;
-  dlg.addEventListener("close", () => { // この画面ぶんだけ1回だけ動く(前の画面の閉じる合図と混ざらないように)
+  if (dlg2Handler) dlg.removeEventListener("close", dlg2Handler);
+  dlg2Handler = () => { // この画面ぶんだけ1回だけ動く(前の画面の閉じる合図と混ざらないように)
+    dlg.removeEventListener("close", dlg2Handler); dlg2Handler = null;
     if (dlg.returnValue === "del" && opts.onDelete) { opts.onDelete(); return; }
     if (dlg.returnValue !== "ok") return;
     const v = {};
@@ -707,7 +725,8 @@ function askForm(title, fields, onOk, opts) {
       if (f.type === "number") { const n = parseFloat(inp.value); v[k] = isFinite(n) ? n : null; } else v[k] = inp.value;
     }
     onOk(v);
-  }, { once: true });
+  };
+  dlg.addEventListener("close", dlg2Handler);
   dlg.returnValue = "cancel";
   dlg.showModal();
 }
