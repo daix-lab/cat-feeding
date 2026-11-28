@@ -141,6 +141,7 @@ function shiftKey(key, delta) {
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 }
 const trim = n => String(Math.round(n * 10) / 10);
+const fmtPrice = n => (Math.round(Number(n) * 100) / 100).toFixed(2); // 1袋の値段は小数第二位まで表示
 
 /* ---------- 画面の切り替え(ログイン・読み込み中・本体) ---------- */
 function showView() {
@@ -211,7 +212,7 @@ function render() {
     $("stockNote").textContent = "ごはんを記録すると自動で減ります(1日 " + fmtBag(limitUnits()) + " で計算)。";
   }
 
-  $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + l.p + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
+  $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
 
   renderKcal(today);
   renderAlerts();
@@ -326,7 +327,7 @@ function lastShop(kind, fid) {
 function askOldStock() {
   askForm("以前からある在庫", [
     { name: "bags", label: "袋の数", type: "number", step: "any", value: "", required: true },
-    { name: "p", label: "その1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: state.settings.price, required: true },
+    { name: "p", label: "その1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: fmtPrice(state.settings.price), required: true },
     { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() }
   ], v => {
     const p = Math.round(v.p * 100) / 100;
@@ -335,7 +336,7 @@ function askOldStock() {
     const e = { id: newId(), k: "b", t: Date.now(), u: toUnits(v.bags), p, front: true };
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     addEvent(e);
-    toast(trim(v.bags) + "袋(1袋 " + p + "円)を、先に使う在庫として足しました");
+    toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
   });
 }
 function buy(bags, price, shop) {
@@ -343,11 +344,11 @@ function buy(bags, price, shop) {
   const e = { id: newId(), k: "b", t: Date.now(), u: toUnits(bags), p: price };
   if (shop) e.shop = shop;
   addEvent(e);
-  toast(bags + "袋(1袋 " + price + "円)買い足しました");
+  toast(bags + "袋(1袋 " + fmtPrice(price) + "円)買い足しました");
 }
 function askBuy(bags) {
   askForm(bags + "袋 買いました", [
-    { name: "p", label: "1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: state.settings.price, required: true },
+    { name: "p", label: "1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: fmtPrice(state.settings.price), required: true },
     { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() }
   ], v => {
     const p = Math.round(v.p * 100) / 100;
@@ -575,7 +576,7 @@ function askDryBuy(fid) {
   if (!f.gPerBag) { toast("先に「フード」タブで1袋のg数を登録してください"); return; }
   askForm(f.name + " を買った", [
     { name: "n", label: "買った袋の数", type: "number", step: "any", value: 1, required: true },
-    { name: "p", label: "1袋の値段(円)", type: "number", step: "0.01", value: f.price || "" },
+    { name: "p", label: "1袋の値段(円)", type: "number", step: "0.01", value: f.price ? fmtPrice(f.price) : "" },
     { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("db", fid), list: shopList() }
   ], v => {
     if (!(v.n > 0)) { toast("袋の数を入れてください"); return; }
@@ -634,7 +635,7 @@ function renderFoods() {
       rows.push(["1袋あたり", f.kcalBag ? fmtG(f.kcalBag) + "kcal" : null]);
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
-    rows.push(["1袋の値段", price ? trim(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
+    rows.push(["1袋の値段", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
     if (isG(f.type)) rows.push(["いつもの量", f.usual ? fmtG(f.usual) + "g" : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
     rows.forEach(([lab, val]) => {
@@ -672,7 +673,7 @@ function askFoodFields(type, f) {
     fields.push({ name: "gPerBag", label: "1袋のg数", type: "number", step: "any", value: f && f.gPerBag || "", required: isG(type) });
     fields.push({ name: "kcalBag", label: "1袋あたりのカロリー(kcal)", help: "公式サイトの「1袋あたり」のカロリーを入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalBag || "" });
   }
-  fields.push({ name: "price", label: "1袋の値段(円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) || "" });
+  fields.push({ name: "price", label: "1袋の値段(円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
   if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
   fields.push({ name: "ingredients", label: "原材料(任意)", help: "袋や公式サイトの「原材料」をそのまま写してください", type: "textarea", value: f && f.ingredients || "" });
@@ -729,7 +730,7 @@ function renderHistTab() {
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
 const EV_TEXT = {
   f: e => "パテ " + fmtBag(e.u),
-  b: e => "パテを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + e.p + "円)" : "") + (e.shop ? "・" + e.shop : ""),
+  b: e => "パテを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円)" : "") + (e.shop ? "・" + e.shop : ""),
   r: e => "パテの在庫を数え直し " + fmtBag(e.u),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g" + (e.shop ? "・" + e.shop : ""),
@@ -1133,7 +1134,7 @@ function askMemo() {
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
-  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
+  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = fmtPrice(s.price);
   $("v1Card").hidden = !hasV1();
 }
 function bindSetting(id, key, min) {
