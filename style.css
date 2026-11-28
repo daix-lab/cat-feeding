@@ -188,3 +188,17 @@ small { font-size: .75em; }
 .wchart { width: 100%; height: auto; margin-top: 12px; display: block; }
 .wchange { font-size: 17px; font-weight: 800; margin-top: 8px; }
 .note { white-space: pre-line; }
+
+.prev-item { padding: 10px 0; border-top: 1px dashed #e8d9bf; }
+.prev-item:first-of-type { border-top: 0; }
+.prev-item.due { background: #fdecea; border-radius: 12px; padding: 10px; border-top: 0; margin: 4px 0; }
+.prev-name { font-size: 17px; font-weight: 800; }
+.vt-row { padding: 10px 0; border-bottom: 1px dashed #eadcc4; }
+.vt-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.vt-date { font-weight: 800; }
+.vt-host { color: #5a4630; }
+.vt-cost { margin-left: auto; font-weight: 700; color: #8a6a42; }
+.vt-what { font-size: 15px; margin-top: 2px; }
+.vt-row .evdel { margin-top: 6px; }
+.memo-lab { font-size: 13px; font-weight: 700; color: #8a6a42; margin-top: 8px; }
+.memo-val { white-space: pre-wrap; font-size: 15px; }

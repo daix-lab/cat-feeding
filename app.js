@@ -3,13 +3,15 @@
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p} dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
-   (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s} */
+   (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s}
+   (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
+   cp には持病・薬・アレルギーのメモ{disease,meds,allergy}も入る */
 import { createStore } from "./store.js";
 
 const U = 12;
 const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
 const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
-const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0 }; // price は仮の値
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14 }; // price は仮の値
 
 let events = [];
 let rawSettingsCache = null;
@@ -34,6 +36,8 @@ function derive(list, rawSettings) {
   const foodDefs = { pate: { fid: "pate", name: "カルカン やわらかパテ", type: "pate" } }, foodOrder = ["pate"];
   const dryFeeds = [], treats = [], ds = {};
   const cat = {}, weights = [], bcs = [];
+  const prevDefs = {}, prevOrder = [];
+  [{ pid: "vac", name: "ワクチン" }, { pid: "flea", name: "ノミ・ダニ予防" }, { pid: "check", name: "健康診断" }].forEach(p => { prevDefs[p.pid] = p; prevOrder.push(p.pid); });
   // 先に買った袋から使う。使った分の円を返す(足りない分は「いつもの値段」で計算)
   const take = u => {
     let need = u, cost = 0;
@@ -71,6 +75,9 @@ function derive(list, rawSettings) {
       const s = ds[e.f] = ds[e.f] || { g: 0, set: false }; s.g += Number(e.g); s.set = true;
     } else if (e.k === "dr" && e.f && e.g >= 0) {
       const s = ds[e.f] = ds[e.f] || { g: 0, set: false }; s.g = Number(e.g); s.set = true;
+    } else if (e.k === "pv" && e.pid) {
+      if (!prevDefs[e.pid]) prevOrder.push(e.pid);
+      prevDefs[e.pid] = e;
     } else if (e.k === "cp") {
       Object.keys(e).forEach(k => { if (!["id", "k", "t"].includes(k)) cat[k] = e[k]; });
     } else if (e.k === "wt" && isFinite(e.w) && e.w > 0) {
@@ -90,7 +97,8 @@ function derive(list, rawSettings) {
       price: num(d.price), shop: d.shop || "", usual: num(d.usual) };
     foodMap[id] = f; foods.push(f);
   }
-  return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds, cat, weights, bcs };
+  return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds, cat, weights, bcs,
+    prevs: prevOrder.filter(id => !prevDefs[id].del).map(id => ({ pid: id, name: prevDefs[id].name || "(名前なし)", last: prevDefs[id].last || "", every: Number(prevDefs[id].every) || 0 })) };
 }
 function refresh() { state = derive(events, rawSettingsCache); render(); }
 
@@ -437,7 +445,7 @@ function alertLines() {
     const i = dryInfo(f, Date.now());
     if (i.alert) L.push(f.name + "の在庫が残り約" + Math.ceil(i.days) + "日分です(推定)。買い足してください");
   }
-  return L;
+  return L.concat(prevAlertLines());
 }
 function renderAlerts() {
   const L = alertLines(), al = $("alert");
@@ -640,7 +648,8 @@ const EV_TEXT = {
   dr: e => fname(e.f) + " の在庫を数え直し " + fmtG(e.g) + "g",
   tr: e => fname(e.f) + " " + (e.n || 1) + "回",
   wt: e => "体重 " + fmtKg(e.w) + "(" + (Array.isArray(e.rows) && e.rows.length > 1 ? e.rows.length + "回の平均" : "抱っこ−人だけ") + ")",
-  bc: e => "体型の評価 " + e.s + " / 9"
+  bc: e => "体型の評価 " + e.s + " / 9",
+  vt: e => "通院 " + (e.hospital || "") + (e.what ? "・" + e.what : "") + (e.cost > 0 ? "(" + Math.round(e.cost).toLocaleString("ja-JP") + "円)" : "")
 };
 
 /* 入力用の小さな画面(複数の項目) */
@@ -820,6 +829,7 @@ function renderCat() {
   b = h("button", "outline small", "＋ 体型を記録"); b.type = "button"; b.addEventListener("click", askBcs); c.appendChild(b);
   box.appendChild(c);
   miniList(c, ["bc"], 5);
+  renderCare(box);
 }
 // 最近の記録を数件(削除つき)
 function miniList(card, kinds, n) {
@@ -887,11 +897,117 @@ function askVetKcal() {
   });
 }
 
+/* ---------- 予防・健診の期限と通院記録 ---------- */
+const PREV_DEFAULT = [{ pid: "vac", name: "ワクチン" }, { pid: "flea", name: "ノミ・ダニ予防" }, { pid: "check", name: "健康診断" }];
+function addMonthsStr(s, n) {
+  const [y, m, d] = s.split("-").map(Number);
+  const dim = new Date(y, m - 1 + n + 1, 0).getDate();
+  const t = new Date(y, m - 1 + n, Math.min(d, dim));
+  return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate());
+}
+const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / DAY);
+// 予防の項目に「次回の日」「あと何日」を付ける
+function prevView() {
+  const todayStr = dateStr(Date.now());
+  return state.prevs.map(p => {
+    const ok = p.last && p.every > 0;
+    const next = ok ? addMonthsStr(p.last, p.every) : null;
+    return Object.assign({}, p, { next, days: next ? dayDiff(next, todayStr) : null });
+  });
+}
+function prevAlertLines() {
+  return prevView().filter(p => p.days !== null && p.days <= state.settings.prevAlertDays).sort((a, b) => a.days - b.days).map(p =>
+    p.days > 0 ? p.name + "が" + p.days + "日後です" : p.days === 0 ? p.name + "は今日です" : p.name + "の予定日を" + (-p.days) + "日すぎています");
+}
+function daysLabel(d) { return d > 0 ? "あと" + d + "日" : d === 0 ? "今日" : (-d) + "日すぎ"; }
+
+function renderCare(box) {
+  // 予防・健診
+  let c = h("section", "card"); c.appendChild(h("div", "card-title", "予防・健診"));
+  prevView().forEach(p => {
+    const item = h("div", "prev-item" + (p.days !== null && p.days <= state.settings.prevAlertDays ? " due" : ""));
+    item.appendChild(h("div", "prev-name", p.name));
+    const rows = [["前回", p.last ? p.last.replace(/-/g, "/") : null], ["間隔", p.every > 0 ? p.every + "か月ごと" : null],
+      ["次回", p.next ? p.next.replace(/-/g, "/") + "(" + daysLabel(p.days) + ")" : "前回の日と間隔を入れると出ます"]];
+    rows.forEach(([l, v]) => { const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", l)); r.appendChild(h("span", "food-val", v || "未入力")); item.appendChild(r); });
+    const b = h("button", "outline small", "前回の日・間隔を入れる"); b.type = "button"; b.addEventListener("click", () => askPrev(p)); item.appendChild(b);
+    c.appendChild(item);
+  });
+  let b = h("button", "outline small", "＋ 項目を足す(その他)"); b.type = "button"; b.addEventListener("click", () => askPrev(null)); c.appendChild(b);
+  c.appendChild(h("p", "note", "次回の日の" + state.settings.prevAlertDays + "日前になると、画面の一番上に赤い帯で知らせます(日数は設定で変えられます)。"));
+  box.appendChild(c);
+  // 通院記録
+  c = h("section", "card"); c.appendChild(h("div", "card-title", "通院記録(新しい順)"));
+  b = h("button", "primary wide", "＋ 通院を記録"); b.type = "button"; b.addEventListener("click", askVisit); c.appendChild(b);
+  const vts = events.filter(e => e && e.k === "vt" && isFinite(e.t)).slice().sort((a, b) => b.t - a.t);
+  if (!vts.length) c.appendChild(h("p", "note", "まだ記録がありません"));
+  vts.slice(0, 20).forEach(e => {
+    const row = h("div", "vt-row");
+    const head = h("div", "vt-head");
+    head.appendChild(h("span", "vt-date", dateStr(e.t).replace(/-/g, "/")));
+    head.appendChild(h("span", "vt-host", e.hospital || ""));
+    if (e.cost > 0) head.appendChild(h("span", "vt-cost", Math.round(e.cost).toLocaleString("ja-JP") + "円"));
+    row.appendChild(head);
+    if (e.what) row.appendChild(h("div", "vt-what", e.what));
+    if (e.memo) row.appendChild(h("div", "note", e.memo));
+    const d = h("button", "evdel", "削除"); d.type = "button";
+    d.addEventListener("click", () => {
+      if (!confirm("この通院の記録を削除しますか?\n" + EV_TEXT.vt(e))) return;
+      events = events.filter(x => x !== e); refresh(); store.remove(e); toast("削除しました");
+    });
+    row.appendChild(d); c.appendChild(row);
+  });
+  if (vts.length > 20) c.appendChild(h("p", "note", "新しい20件を表示しています(すべては「履歴」タブ)"));
+  box.appendChild(c);
+  // 持病・薬・アレルギー
+  c = h("section", "card"); c.appendChild(h("div", "card-title", "持病・薬・アレルギーのメモ(任意)"));
+  [["持病", state.cat.disease], ["飲んでいる薬", state.cat.meds], ["アレルギー", state.cat.allergy]].forEach(([l, v]) => {
+    c.appendChild(h("div", "memo-lab", l)); c.appendChild(h("div", "memo-val", v || "未入力"));
+  });
+  b = h("button", "outline small", "メモを編集"); b.type = "button"; b.addEventListener("click", askMemo); c.appendChild(b);
+  box.appendChild(c);
+}
+function askPrev(p) {
+  const f = [];
+  if (!p) f.push({ name: "name", label: "項目の名前", type: "text", value: "", required: true });
+  f.push({ name: "last", label: "前回の日", type: "date", value: p && p.last || "" });
+  f.push({ name: "every", label: "間隔(○か月)", help: "次回の日は、前回の日に間隔を足して自動で出します", type: "number", step: "1", value: p && p.every || "" });
+  const custom = p && !PREV_DEFAULT.some(d => d.pid === p.pid);
+  askForm(p ? p.name : "予防・健診の項目を足す", f, v => {
+    const e = { id: newId(), k: "pv", t: Date.now(), pid: p ? p.pid : newId(), name: p ? p.name : v.name.trim(), last: v.last || "", every: v.every > 0 ? Math.round(v.every) : 0 };
+    addEvent(e); toast("保存しました");
+  }, custom ? { onDelete: () => {
+    if (!confirm("「" + p.name + "」を一覧から消します。よろしいですか?")) return;
+    addEvent({ id: newId(), k: "pv", t: Date.now(), pid: p.pid, name: p.name, del: true }); toast("消しました");
+  } } : null);
+}
+function askVisit() {
+  askForm("通院を記録", [
+    { name: "date", label: "日付", type: "date", value: dateStr(Date.now()), required: true },
+    { name: "hospital", label: "病院", type: "text", value: state.cat.hospital || "", required: true },
+    { name: "what", label: "内容", type: "text", value: "" },
+    { name: "memo", label: "メモ(任意)", type: "textarea", value: "" },
+    { name: "cost", label: "費用(円・任意)", type: "number", step: "any", value: "" }
+  ], v => {
+    const e = { id: newId(), k: "vt", t: strToTs(v.date), hospital: v.hospital.trim(), what: v.what.trim(), memo: v.memo.trim() };
+    if (v.cost > 0) e.cost = Math.round(v.cost);
+    addEvent(e); toast("通院を記録しました");
+  });
+}
+function askMemo() {
+  const c = state.cat;
+  askForm("持病・薬・アレルギーのメモ", [
+    { name: "disease", label: "持病", type: "textarea", value: c.disease || "" },
+    { name: "meds", label: "飲んでいる薬", type: "textarea", value: c.meds || "" },
+    { name: "allergy", label: "アレルギー", type: "textarea", value: c.allergy || "" }
+  ], v => { addEvent({ id: newId(), k: "cp", t: Date.now(), disease: v.disease.trim(), meds: v.meds.trim(), allergy: v.allergy.trim() }); toast("メモを保存しました"); });
+}
+
 /* ---------- 設定・バックアップ・前の版の記録 ---------- */
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
-  $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
+  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
   $("v1Card").hidden = !hasV1();
 }
 function bindSetting(id, key, min) {
@@ -998,7 +1114,7 @@ async function init() {
   $("btnBack").addEventListener("click", () => showSettings(false));
   bindSetting("setLimit", "limit", 0.25); bindSetting("setReward", "rewardLimit", 0.25);
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
-  bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
+  bindSetting("setPrevAlert", "prevAlertDays", 0); bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
   bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
   $("btnExport").addEventListener("click", exportBackup);
   $("btnImport").addEventListener("click", () => $("fileImport").click());
