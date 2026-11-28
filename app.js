@@ -666,9 +666,12 @@ function renderTreats() {
     else box.className = "treat-grid";
     foods.forEach(f => {
       const b = h("button", "treat"); b.type = "button"; b.dataset.fid = f.fid;
-      b.appendChild(h("span", "treat-name", f.name));
-      b.appendChild(h("small", null, f.kcalUse ? fmtG(f.kcalUse) + "kcal/回" : "kcal 仮(未入力)"));
-      b.appendChild(h("small", "treat-count"));
+      const left = h("span", "treat-left");
+      left.appendChild(h("span", "treat-name", f.name));
+      left.appendChild(h("small", null, f.kcalUse ? fmtG(f.kcalUse) + "kcal/回" : "kcal 仮(未入力)"));
+      const right = h("span", "treat-right");
+      right.appendChild(h("small", null, "今日")); right.appendChild(h("span", "treat-count"));
+      b.append(left, right);
       b.addEventListener("click", () => { addEvent({ id: newId(), k: "tr", t: Date.now(), f: f.fid, n: 1 }); toast(f.name + " を記録しました"); });
       box.appendChild(b);
     });
@@ -676,7 +679,7 @@ function renderTreats() {
   const today = dayKey(Date.now());
   box.querySelectorAll(".treat").forEach(b => {
     const n = state.treats.filter(x => x.f === b.dataset.fid && dayKey(x.t) === today).reduce((a, x) => a + x.n, 0);
-    b.querySelector(".treat-count").textContent = "今日 " + n + "回";
+    b.querySelector(".treat-count").textContent = n + "回";
   });
 }
 
