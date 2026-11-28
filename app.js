@@ -198,13 +198,12 @@ function render() {
 
   // 今日の量
   $("todayBig").textContent = fmtBag(used);
-  $("todayLimit").textContent = "上限 " + fmtBag(lim);
   const card = $("todayCard");
   card.classList.remove("ok", "warn", "over");
   if (used > lim) card.classList.add("over");
   else if (used >= lim * 0.87) card.classList.add("warn");
   else card.classList.add("ok");
-  $("remainLab").textContent = remain >= 0 ? "今日の上限まで あと" : "上限を超えた";
+  $("remainLab").textContent = remain >= 0 ? "今日の上限 " + fmtBag(lim) + "まで あと" : "上限を超えた";
   $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
