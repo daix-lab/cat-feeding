@@ -117,12 +117,13 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .wide { width: 100%; margin-top: 8px; }
 /* 今日の量:食べた(左)とあと(右) */
 #todayCard .card-title { color: #5a4630; }
-.today-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 2px; }
+.today-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-top: 2px; }
 .t-right { text-align: right; }
 .t-lab { font-size: 13px; font-weight: 700; color: #8a6a42; }
 .t-val { font-size: 30px; font-weight: 800; line-height: 1.15; color: #3b2a1a; }
 .limit-note { text-align: right; font-size: 13px; font-weight: 700; color: #8a6a42; }
 #todayCard.over #remainLab { color: #c4231a; }
+#todayCard .t-val { line-height: 1.3; padding: 4px 0; margin-top: 0; }
 #todayCard .t-val.remain { color: #c4231a; font-weight: 800; background: #ffe45c; display: inline-block; padding: 4px 12px; line-height: 1.3; border-radius: 8px; }
 #todayCard.ok .meter-fill { background: #0f6b2e; }
 .cut-day { font-weight: 800; color: #c4231a; background: #ffe45c; padding: 0 5px; border-radius: 4px; }
