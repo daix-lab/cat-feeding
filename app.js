@@ -624,6 +624,14 @@ function renderTreats() {
 /* フードタブ */
 function renderFoods() {
   const box = $("foodList"); box.innerHTML = "";
+  const pend = presetsPending();
+  if (pend.length) {
+    const pc = h("section", "card");
+    pc.appendChild(h("div", "card-title", "教えてもらったデータを入れる"));
+    pc.appendChild(h("p", "note", pend.map(p => p.name).join("、") + " の、公式サイトの成分・原材料・カロリーを、まとめて入れます。キャネットの1袋あたりのカロリーは「約350kcal/100g × 2700g」で計算した値(推定)です。すでに入れた値段・購入先・いつもの量は消しません。"));
+    const pb = h("button", "primary wide", "まとめて入れる"); pb.type = "button"; pb.addEventListener("click", applyPresets); pc.appendChild(pb);
+    box.appendChild(pc);
+  }
   for (const f of state.foods) {
     const c = h("section", "card food");
     const head = h("div", "food-head");
@@ -643,7 +651,7 @@ function renderFoods() {
     if (f.shop) rows.push(["購入先", f.shop]);
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab));
-      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab !== "1袋の値段" && lab !== "1袋") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
+      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1袋あたり" || lab === "1回あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
     const nl2 = NUTR.filter(n => f.n && f.n[n.k] != null).map(n => n.name + " " + f.n[n.k] + "%");
@@ -1222,17 +1230,54 @@ function renderCoefBoxes(c) {
   if (s.kcalVet > 0) c.appendChild(h("p", "note", "いまは獣医さんの値を使っているため、係数は目安カロリーに使われていません。"));
 }
 
+/* ---------- 登録データの一括入力(ユーザーが知らせてくれた2つのフード) ---------- */
+// 2026-11-28 にユーザーが知らせた、公式サイトの値。1袋のg数が分からないカルカンは、入れていない(本人が入れる)。
+// キャネットの1袋あたりのカロリーは「約350kcal/100g × 2700g」で計算した値(推定)。
+const PRESETS = [
+  { fid: "pate", type: "pate", name: "カルカン やわらかパテ", kcalBag: 37, n: { np: 7.5, nf: 1.0 },
+    analysis: "たんぱく質 7.5%以上\n脂質 1.0%以上\n粗繊維 0.5%以下\n灰分 3.0%以下\n水分 88.0%以下\n代謝エネルギー(1袋あたり) 37kcal",
+    ingredients: "肉類(チキン等)、魚介類(かつお、まぐろ等)、穀類、調味料(アミノ酸等)、ビタミン類(B1、B2、B6、B12、E、K、コリン、ナイアシン、パントテン酸、ビオチン、葉酸)、ミネラル類(Ca、Cl、Cu、Fe、I、K、Mg、Mn、Na、P、Zn)、アミノ酸類(タウリン)、増粘多糖類、ポリリン酸Na" },
+  { type: "dry", name: "キャネットチップ ミックス", gPerBag: 2700, kcalBag: 350 * 2700 / 100, n: { np: 27, nf: 9, nca: 1.1, nph: 0.9, nmg: 0.12 },
+    analysis: "たんぱく質 27.0%以上\n脂質 9.0%以上\n粗繊維 4.5%以下\n灰分 10.0%以下\n水分 10.0%以下\nカルシウム 1.1%(標準値)\nリン 0.9%(標準値)\nマグネシウム 0.12%(標準値)\n代謝エネルギー 約350kcal/100g\n原産国:日本",
+    ingredients: "穀類(とうもろこし、コーングルテンミール、等)、肉類(チキンミール、ミートミール、チキンレバーパウダー、等)、豆類(おから、脱脂大豆、等)、油脂類(動物性油脂、等)、魚介類(フィッシュミール:DHA・EPA源、フィッシュエキス、まぐろエキス、かつおエキス、舌平目エキス、しらすエキス、等)、ビール酵母、ビタミン類(A、D3、E、K3、B1、B2、パントテン酸、ナイアシン、B6、葉酸、ビオチン、B12、コリン、イノシトール)、ミネラル類(カルシウム、リン、ナトリウム、カリウム、塩素、鉄、コバルト、銅、マンガン、亜鉛、ヨウ素)、アミノ酸類(メチオニン、タウリン)、着色料(赤102)、酸化防止剤(ローズマリー抽出物、ミックストコフェロール)" }
+];
+function presetTarget(p) { return state.foods.find(f => p.fid ? f.fid === p.fid : (f.name === p.name && f.type === p.type)); }
+function presetsPending() {
+  return PRESETS.filter(p => { const f = presetTarget(p); return !f || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
+}
+function applyPresets() {
+  const list = presetsPending();
+  if (!list.length) return;
+  if (list.some(p => !presetTarget(p) && p.type === "dry") && state.foods.filter(f => f.type === "dry").length >= 4) { toast("ドライが4種類あるため、キャネットを追加できません"); return; }
+  const names = list.map(p => p.name).join("、");
+  if (!confirm(names + " に、教えてもらった成分・原材料・カロリーを入れます。すでに入れた値段・購入先・いつもの量・1袋のg数は消しません。よろしいですか?")) return;
+  list.forEach(p => {
+    const f = presetTarget(p) || {};
+    const e = { id: newId(), k: "fd", t: Date.now(), fid: f.fid || p.fid || newId(), type: p.type, name: f.name || p.name };
+    const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g;
+    e.kcalBag = p.kcalBag;
+    ["kcalUse", "price", "usual"].forEach(k => { if (f[k]) e[k] = f[k]; });
+    if (f.shop) e.shop = f.shop;
+    Object.assign(e, f.n || {}, p.n);
+    e.ingredients = p.ingredients; e.analysis = p.analysis;
+    addEvent(e);
+  });
+  toast("入れました。カルカンの1袋のg数は、「編集」で入れてください");
+}
+
 /* ---------- 栄養のチェック(A)と原材料のチェック(B) ---------- */
 /* A の基準:FEDIAF「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」2025年9月版
    (https://europeanpetfood.org/wp-content/uploads/2025/09/FEDIAF-Nutritional-Guidelines_2025-ONLINE.pdf)
    の表 III-4b「Recommended nutrient levels for complete cat food / Unit per 1000 kcal of metabolisable energy (ME)」(18〜19ページ)の成猫の列。
    min100=「100 kcal/kg^0.67 を基にした最低の推奨量」(ふつうの活動量)/ min75=「75 kcal/kg^0.67 を基にした最低の推奨量」(あまり動かない猫向けの高め)/ max=最大(表にあるものだけ)。
-   単位は g/1000kcal。タウリンはドライとウエット(缶詰)で基準が違う。 */
+   単位は g/1000kcal。タウリンはドライとウエット(缶詰)で基準が違う。
+   注意:表の「カルシウム 2.50」「リン 2.10」は子猫・妊娠授乳期の最低量で、成猫の最大ではない(成猫の最大は無い。あるのは Ca/P 比の上限だけ)。2026-11-28 に読み違いを直した。
+   成猫で「最大」が表にある成分は、ここで使っている7成分には無い。 */
 const NUTR = [
   { k: "np", name: "粗たんぱく質", min100: 62.5, min75: 83.3, max: null },
   { k: "nf", name: "粗脂肪", min100: 22.5, min75: 22.5, max: null },
-  { k: "nca", name: "カルシウム", min100: 1.00, min75: 1.33, max: 2.50 },
-  { k: "nph", name: "リン", min100: 0.64, min75: 0.85, max: 2.10 },
+  { k: "nca", name: "カルシウム", min100: 1.00, min75: 1.33, max: null },
+  { k: "nph", name: "リン", min100: 0.64, min75: 0.85, max: null },
   { k: "nna", name: "ナトリウム", min100: 0.19, min75: 0.25, max: null },
   { k: "nmg", name: "マグネシウム", min100: 0.10, min75: 0.13, max: null },
   { k: "ntau", name: "タウリン", dry: [0.25, 0.33], wet: [0.50, 0.67], max: null }
@@ -1283,11 +1328,12 @@ function nutrientReport() {
   const rows = NUTR.map(n => {
     const a = acc[n.k];
     const lo100 = n.dry ? share * n.dry[0] + (1 - share) * n.wet[0] : n.min100, lo75 = n.dry ? share * n.dry[1] + (1 - share) * n.wet[1] : n.min75;
-    if (a.cov / total < 0.95) return { n, ok: false, miss: [...a.miss] };
+    const cov = a.cov / total;
+    if (cov < 0.8) return { n, ok: false, miss: [...a.miss] };
     const per1000 = a.g / total * 1000, perDay = a.g / days;
     let st = "ok";
     if (per1000 < lo100) st = "low"; else if (per1000 < lo75) st = "low2"; else if (n.max && per1000 > n.max) st = "high";
-    return { n, ok: true, per1000, perDay, lo100, lo75, st, g: a.g };
+    return { n, ok: true, per1000, perDay, lo100, lo75, st, g: a.g, cov, miss: [...a.miss] };
   });
   const ca = rows.find(r => r.n.k === "nca"), ph = rows.find(r => r.n.k === "nph");
   return { ok: true, days, rows, treatShare: treatK / (total + treatK), ratio: ca.ok && ph.ok && ph.g > 0 ? ca.g / ph.g : null, ph, na: rows.find(r => r.n.k === "nna") };
@@ -1303,13 +1349,14 @@ function renderNutri(box) {
     r.rows.forEach(x => {
       const row = h("div", "nutri-row");
       const head = h("div", "nutri-head"); head.appendChild(h("span", "nutri-name", x.n.name));
-      if (x.ok) head.appendChild(h("span", "nutri-chip s-" + x.st, ST_LABEL[x.st])); else head.appendChild(h("span", "nutri-chip s-none", "判定できません"));
+      if (x.ok) head.appendChild(h("span", "nutri-chip s-" + x.st, ST_LABEL[x.st] + (x.cov < 0.95 && x.st !== "ok" ? "(参考)" : ""))); else head.appendChild(h("span", "nutri-chip s-none", "判定できません"));
       row.appendChild(head);
       if (x.ok) {
         const base = "1日 約" + (x.perDay >= 1 ? fmtG(Math.round(x.perDay * 10) / 10) : (Math.round(x.perDay * 100) / 100)) + "g / 1000kcalあたり " + (Math.round(x.per1000 * 100) / 100) + "g";
         const std = "基準(最低) " + (Math.round(x.lo100 * 100) / 100) + "g" + (x.lo75 !== x.lo100 ? "(あまり動かない猫なら " + (Math.round(x.lo75 * 100) / 100) + "g)" : "") + (x.n.max ? " / 最大 " + x.n.max + "g" : "");
         row.appendChild(h("div", "nutri-line", base)); row.appendChild(h("div", "nutri-line sub", std));
-      } else row.appendChild(h("div", "nutri-line sub", "成分の数字が未入力のフード:" + (x.miss.length ? x.miss.join("、") : "(1袋のg数・1袋あたりのカロリーなど)")));
+        if (x.cov < 0.95) row.appendChild(h("div", "nutri-line sub", "成分の数字が未入力のフード(" + x.miss.join("、") + ")のぶん(カロリーの約" + Math.round((1 - x.cov) * 100) + "%)は含まれていません。実際はこれより多い可能性があります。"));
+      } else row.appendChild(h("div", "nutri-line sub", "成分の数字が未入力のフードが多く、判定できません:" + (x.miss.length ? x.miss.join("、") : "(1袋のg数・1袋あたりのカロリーなど)")));
       c.appendChild(row);
     });
     const notes = [];
@@ -1319,7 +1366,7 @@ function renderNutri(box) {
     if (r.treatShare > 0.005) notes.push("おやつ(カロリーの約" + Math.round(r.treatShare * 100) + "%)は、成分の数字がないため、ここには含めていません。");
     if (notes.length) c.appendChild(h("p", "note", notes.join("\n")));
   }
-  c.appendChild(h("p", "note", "【見方】「不足ぎみ」は、ふつうの活動量の猫の最低の推奨量より少ない場合。「やや少ない」は、あまり動かない猫向けのより高い基準には届かない場合です。基準に「最大」がない成分は、「多い」とは判定しません。袋の成分は最低保証値や最大値のことが多く、実際の値とずれます。総合栄養食以外(一般食・おやつ)が多いと、不足が出やすくなります。持病がある場合は、獣医さんの指示を優先してください。"));
+  c.appendChild(h("p", "note", "【見方】「不足ぎみ」は、ふつうの活動量の猫の最低の推奨量より少ない場合。「やや少ない」は、あまり動かない猫向けのより高い基準には届かない場合です。ここで調べている成分は、成猫の表に「最大」がないため、「多い」とは判定しません(Ca/P比とリンの注意だけ出します)。袋の成分は最低保証値や最大値のことが多く、実際の値とずれます。総合栄養食以外(一般食・おやつ)が多いと、不足が出やすくなります。持病がある場合は、獣医さんの指示を優先してください。"));
   c.appendChild(h("p", "note", "【基準の出典】FEDIAF(欧州ペットフード工業会)「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」2025年9月版、表III-4b(成猫・1000kcal代謝エネルギーあたり)。日本の基準(AAFCO準拠)とは別の基準です。"));
   box.appendChild(c);
 }
