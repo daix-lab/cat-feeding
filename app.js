@@ -595,7 +595,7 @@ function renderDry() {
   const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.type, f.usual, f.gPerBag]));
   if (key !== dryKey) {
     dryKey = key; box.innerHTML = "";
-    if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウエットは「フード」タブで登録します。"));
+    if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウエットは、下のボタンで登録します。"));
     foods.forEach(f => {
       const item = h("div", "dry-item"); item.dataset.fid = f.fid;
       const nm = h("div", "dry-name", f.name); nm.appendChild(h("span", "chip-type t-" + f.type, TYPE_LABEL[f.type])); item.appendChild(nm);
@@ -1660,6 +1660,7 @@ async function init() {
   $("dlg2Cancel").addEventListener("click", () => $("dlg2").close("cancel"));
   document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("btnAddFood").addEventListener("click", () => askFood(null));
+  $("btnAddFood2").addEventListener("click", () => askFood(null));
   $("btnSync").addEventListener("click", async () => {
     if (!store) return;
     toast("つなぎ直しています…");
