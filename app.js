@@ -204,7 +204,7 @@ function render() {
   if (used > lim) card.classList.add("over");
   else if (used >= lim * 0.87) card.classList.add("warn");
   else card.classList.add("ok");
-  $("remainLab").textContent = remain >= 0 ? "あと" : "上限を超えた";
+  $("remainLab").textContent = remain >= 0 ? "今日あと(上限まで)" : "上限を超えた";
   $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
   // 「あと」をボタンで入れる目安(1袋・1/2袋・1/3袋・1/4袋のどれで足りるか。ボタンに無い端数は「残ります」と出す)
   let hint = "";
@@ -254,7 +254,7 @@ function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m +
 function renderOpenRest(rem) {
   const box = $("openRestBox"); box.innerHTML = "";
   box.hidden = !rem; if (!rem) return;
-  box.appendChild(h("div", "open-rest-title", "いまの袋の残り " + fmtBag(rem) + " を使うとき(1回で記録します)"));
+  box.appendChild(h("div", "open-rest-title", "いま開けている袋に " + fmtBag(rem) + " 残っています。使い切って次の袋に替えるとき(1回で記録します)"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
