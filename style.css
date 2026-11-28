@@ -133,8 +133,16 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chip-time:active { background: #fde7b8; }
 .lastday { margin-top: 10px; border-top: 1px solid #eadfcc; padding-top: 8px; }
 .lastday-head { font-size: 13px; color: #7a6650; margin-bottom: 4px; }
-.lastday-row { font-size: 16px; padding: 3px 0; color: #5a4630; }
-.lastday-row.is-last { font-weight: 800; color: #3b2a1a; }
+.lastday-row { display: flex; align-items: center; gap: 10px; font-size: 15px; padding: 7px 8px; margin: 0 -8px; border-top: 1px solid #eadfcc; color: #5a4630; border-radius: 8px; }
+.lastday-row.is-last { font-weight: 800; color: #3b2a1a; background: #fff3dc; }
+.ld-time { width: 46px; flex: none; }
+.ld-kind { flex: none; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 8px; background: #f1e6d3; color: #5a4630; }
+.ld-pate { background: #fde7b8; color: #854f0b; }
+.ld-dry { background: #dcefd0; color: #27500a; }
+.ld-wet { background: #d6e8f7; color: #0c447c; }
+.ld-treat { background: #f7d9e4; color: #72243e; }
+.ld-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; color: #7a6650; }
+.ld-amt { flex: none; margin-left: auto; text-align: right; }
 #stockNote { white-space: nowrap; font-size: min(13px, 3.1vw); }
 
 /* ---- タブ・フード・ドライ・おやつ・履歴(2026-11-28 追加) ---- */

@@ -253,16 +253,26 @@ function renderLast(now) {
   const d = new Date(last.t);
   $("btnEditTime").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " ✎";
   $("lastAmt").textContent = fmtBag(last.u);
-  // 1日の履歴(前回の記録の日ぶん。前回は太字)
-  const key = dayKey(last.t), day = state.logs.filter(l => dayKey(l.t) === key);
+  // 1日の履歴(パテ・ドライ・ウエット・おやつ。いちばん新しい記録の日ぶん。前回=パテの最後は太字)
+  const all = [];
+  state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), last: l === last }));
+  state.dryFeeds.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: f && f.type === "wet" ? "wet" : "dry", name: f ? f.name : "", amt: trim(x.g) + "g" + (x.m === "e" ? "(目分量)" : "") }); });
+  state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "個" }); });
+  all.sort((a, b) => a.t - b.t);
+  const key = dayKey(all[all.length - 1].t), day = all.filter(x => dayKey(x.t) === key);
+  const KIND = { pate: "パテ", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
   const box = $("lastDay"); box.innerHTML = "";
   const head = document.createElement("div"); head.className = "lastday-head";
   head.textContent = key === dayKey(now) ? "今日の記録" : keyLabel(key) + " の記録";
   box.appendChild(head);
-  day.forEach(l => {
-    const dt = new Date(l.t), row = document.createElement("div");
-    row.className = "lastday-row" + (l === last ? " is-last" : "");
-    row.textContent = dt.getHours() + ":" + pad(dt.getMinutes()) + "  " + fmtBag(l.u);
+  day.forEach(x => {
+    const dt = new Date(x.t), row = document.createElement("div");
+    row.className = "lastday-row" + (x.last ? " is-last" : "");
+    const tm = document.createElement("span"); tm.className = "ld-time"; tm.textContent = dt.getHours() + ":" + pad(dt.getMinutes());
+    const kd = document.createElement("span"); kd.className = "ld-kind ld-" + x.kind; kd.textContent = KIND[x.kind];
+    const nm = document.createElement("span"); nm.className = "ld-name"; nm.textContent = x.name;
+    const am = document.createElement("span"); am.className = "ld-amt"; am.textContent = x.amt;
+    row.append(tm, kd, nm, am);
     box.appendChild(row);
   });
 }
