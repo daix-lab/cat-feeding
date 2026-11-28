@@ -685,7 +685,7 @@ function renderTreats() {
   const today = dayKey(Date.now());
   box.querySelectorAll(".treat").forEach(b => {
     const n = state.treats.filter(x => x.f === b.dataset.fid && dayKey(x.t) === today).reduce((a, x) => a + x.n, 0);
-    b.querySelector(".treat-count").textContent = n + "回";
+    const tc = b.querySelector(".treat-count"); tc.textContent = n + "回"; tc.classList.toggle("has", n >= 1);
   });
 }
 
