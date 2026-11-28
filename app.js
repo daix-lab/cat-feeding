@@ -926,6 +926,7 @@ function renderCat() {
   calc.push("係数の初期値は避妊・去勢済みの成猫の目安です(設定で変えられます)。");
   if (tg && tg.vet) calc.push("獣医さんに聞いた値を使っています。計算の値は使っていません。");
   c.appendChild(h("p", "note", calc.join("\n")));
+  renderCoefBoxes(c);
   b = h("button", "outline small", s.kcalVet > 0 ? "獣医さんの値を直す・やめる" : "獣医さんに聞いた値を入れる"); b.type = "button"; b.addEventListener("click", askVetKcal); c.appendChild(b);
   box.appendChild(c);
   // 体型
@@ -1128,6 +1129,83 @@ function askMemo() {
     { name: "meds", label: "飲んでいる薬", type: "textarea", value: c.meds || "" },
     { name: "allergy", label: "アレルギー", type: "textarea", value: c.allergy || "" }
   ], v => { addEvent({ id: newId(), k: "cp", t: Date.now(), disease: v.disease.trim(), meds: v.meds.trim(), allergy: v.allergy.trim() }); toast("メモを保存しました"); });
+}
+
+/* ---------- 係数の提案(年齢・去勢・体型)と、実績からの逆算 ---------- */
+// 目安の表(Gemini の説明による一般的な目安。出典は未確認なので「提案」止まり。自動では変えない)
+const COEF_KITTEN = [2.0, 3.0], COEF_ADULT_NEUT = 1.2, COEF_ADULT_INTACT = 1.4, COEF_SENIOR = [1.1, 1.2], COEF_DIET = [0.8, 1.0], COEF_GAIN = [1.2, 1.8];
+const AGE_ADULT_MONTHS = 12, AGE_SENIOR_MONTHS = 120; // 10歳からシニア(仮)
+const BCS_HIGH = 7, BCS_LOW = 3;                      // 体型の評価がこれ以上なら減量、これ以下なら増量の目安(仮)
+const KCAL_PER_KG = 7000;                             // 体重1kgの増減に当たるカロリー(おおよその目安・推定)
+const BACK_MIN_DAYS = 14, BACK_MAX_DAYS = 28;
+function ageMonths(birth) {
+  if (!birth) return null;
+  const [y, m, d] = birth.split("-").map(Number), n = new Date();
+  let months = (n.getFullYear() - y) * 12 + (n.getMonth() + 1 - m);
+  if (n.getDate() < d) months--;
+  return months >= 0 ? months : null;
+}
+const mid = r => Math.round((r[0] + r[1]) / 2 * 100) / 100;
+// 提案:{value, range, reason}。材料が足りなければ null
+function coefSuggestion() {
+  const c = state.cat, am = ageMonths(c.birth), lb = state.bcs[state.bcs.length - 1];
+  if (am !== null && am < AGE_ADULT_MONTHS) return { value: mid(COEF_KITTEN), range: COEF_KITTEN, reason: "1歳まで(成長期)。月齢が低いほど高めです" };
+  if (lb && lb.s >= BCS_HIGH) return { value: mid(COEF_DIET), range: COEF_DIET, reason: "体型の評価が" + lb.s + "(太りぎみ)のため、減量の目安です。急に減らさず、獣医さんの指示を優先してください" };
+  if (lb && lb.s <= BCS_LOW) return { value: mid(COEF_GAIN), range: COEF_GAIN, reason: "体型の評価が" + lb.s + "(やせぎみ)のため、増量の目安です。獣医さんの指示を優先してください" };
+  if (am !== null && am >= AGE_SENIOR_MONTHS) return { value: mid(COEF_SENIOR), range: COEF_SENIOR, reason: "高齢(" + Math.floor(am / 12) + "歳)の目安です" };
+  if (c.neut === "y") return { value: COEF_ADULT_NEUT, range: null, reason: "去勢・避妊済みの成猫の目安です" };
+  if (c.neut === "n") return { value: COEF_ADULT_INTACT, range: null, reason: "去勢・避妊していない成猫の目安です" };
+  return null;
+}
+// 実績から逆算した係数。{ok:false,msg} か {ok:true,...}
+function coefFromData() {
+  const today = dayKey(Date.now());
+  let first = null;
+  const see = ts => { const k = dayKey(ts); if (first === null || k < first) first = k; };
+  state.logs.forEach(l => see(l.t)); state.dryFeeds.forEach(d => see(d.t)); state.treats.forEach(x => see(x.t));
+  if (first === null) return { ok: false, msg: "ごはんの記録がたまると、実績から逆算できます(" + BACK_MIN_DAYS + "日ぶん以上)" };
+  const yesterday = shiftKey(today, -1);
+  const span = Math.round((keyToDate(yesterday) - keyToDate(first)) / 86400000) + 1;
+  const N = Math.min(BACK_MAX_DAYS, span);
+  if (N < BACK_MIN_DAYS) return { ok: false, msg: "記録があと" + (BACK_MIN_DAYS - N) + "日ぶんたまると、実績から逆算できます(今日の分は含みません)" };
+  let sum = 0, cnt = 0, unknownDays = 0;
+  for (let i = 1; i <= N; i++) {
+    const k = shiftKey(today, -i), c = kcalOfDay(k);
+    if (c.unknown) { unknownDays++; continue; }
+    if (c.total > 0) { sum += c.total; cnt++; }
+  }
+  if (cnt < Math.max(BACK_MIN_DAYS, Math.ceil(N * 0.8))) return { ok: false, msg: "カロリーが入った記録の日が少なく(" + cnt + "/" + N + "日)、逆算できません。カロリー未入力のフードがないか、記録もれがないか確かめてください" };
+  const now = Date.now(), startT = now - N * DAY;
+  const wa = state.weights.filter(p => p.t >= startT && p.t < startT + 7 * DAY), wb = state.weights.filter(p => p.t > now - 7 * DAY);
+  if (!wa.length || !wb.length) return { ok: false, msg: "体重の記録が、期間の最初の1週間と直近の1週間の両方に必要です" };
+  const w0 = meanOf(wa.map(p => p.w)), w1 = meanOf(wb.map(p => p.w));
+  const avg = sum / cnt;
+  const delta = (w1 - w0) * KCAL_PER_KG / Math.max(1, N - 7); // 1日あたりの、体重の増減ぶんのカロリー
+  const der = avg - delta;
+  const wm = (w0 + w1) / 2, rer = 70 * Math.pow(wm, 0.75);
+  if (!(der > 0)) return { ok: false, msg: "体重の減り方が大きく、うまく逆算できません" };
+  return { ok: true, value: Math.round(der / rer * 100) / 100, N, cnt, avg, w0, w1, unknownDays };
+}
+function applyCoef(v) {
+  saveSettings(Object.assign({}, state.settings, { coef: v }));
+  toast("係数を " + v + " にしました");
+}
+function renderCoefBoxes(c) {
+  const s = state.settings;
+  const mk = (title, lines, btnLabel, v) => {
+    const box = h("div", "coef-box"); box.appendChild(h("div", "coef-title", title));
+    lines.forEach(l => box.appendChild(h("div", "coef-line", l)));
+    if (v) { const same = Math.abs(v - s.coef) < 0.005; const b = h("button", "outline small", same ? "いまの係数と同じです" : btnLabel); b.type = "button"; b.disabled = same; b.addEventListener("click", () => applyCoef(v)); box.appendChild(b); }
+    c.appendChild(box);
+  };
+  const sg = coefSuggestion();
+  if (sg) mk("係数の提案(年齢・去勢・体型から)", ["提案 " + sg.value + (sg.range ? "(目安の幅 " + sg.range[0] + "〜" + sg.range[1] + ")" : "") + " / いま " + s.coef, sg.reason + "(提案です。自動では変えません)"], "この値にする(" + sg.value + ")", sg.value);
+  else mk("係数の提案(年齢・去勢・体型から)", ["基本情報の生年月日と、去勢・避妊の有無を入れると、提案が出ます"], null, null);
+  const d = coefFromData();
+  if (!d.ok) mk("実績からの逆算(推定)", [d.msg], null, null);
+  else mk("実績からの逆算(推定)", ["逆算した係数 " + d.value + " / いま " + s.coef,
+    "直近" + d.N + "日(うち記録のある" + d.cnt + "日)の平均 " + r0(d.avg) + "kcal/日、体重 " + fmtKg(d.w0) + " → " + fmtKg(d.w1) + (d.unknownDays ? "。カロリー未入力の" + d.unknownDays + "日は除きました" : "") + "。食べたものを全部記録していないと、低く出ます。体重1kgの増減は約" + KCAL_PER_KG + "kcalで換算しています(推定)"], "この値にする(" + d.value + ")", d.value);
+  if (s.kcalVet > 0) c.appendChild(h("p", "note", "いまは獣医さんの値を使っているため、係数は目安カロリーに使われていません。"));
 }
 
 /* ---------- 設定・バックアップ・前の版の記録 ---------- */

@@ -221,3 +221,9 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .plan-row span:first-child { text-align: left; }
 .plan-row.khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
 .plan-row.cur { background: #fff3dc; border-radius: 8px; }
+
+.coef-box { background: #fff7ea; border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+.coef-title { font-size: 13px; font-weight: 800; color: #8a6a42; }
+.coef-line { font-size: 14px; margin-top: 4px; }
+.coef-box .outline.small { margin-top: 8px; }
+.coef-box .outline:disabled { opacity: .55; }
