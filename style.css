@@ -193,6 +193,8 @@ small { font-size: .75em; }
 .ktable .krow span:first-child { text-align: left; }
 .ktable .khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
 .ktot { font-weight: 800; }
+.kunit { font-size: 9px; font-weight: 600; color: #8a6a42; margin-left: 1px; }
+.ktag { display: block; font-size: 10px; font-weight: 700; color: #8a6a42; }
 .evrow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; }
 .evtime { color: #8a6a42; font-size: 12px; white-space: nowrap; }
 .evdel { min-height: 36px; border: 1px solid #d9c7a8; background: #fff; border-radius: 10px; color: #8a6a42; font-size: 13px; padding: 0 10px; }

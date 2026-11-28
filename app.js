@@ -830,11 +830,12 @@ function renderHistTab() {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
     const row = h("div", "krow"); row.style.gridTemplateColumns = cols;
     row.appendChild(h("span", null, keyLabel(k)));
-    row.appendChild(h("span", null, r0(c.pate)));
-    row.appendChild(h("span", null, r0(c.dry)));
-    if (hasWet) row.appendChild(h("span", null, r0(c.wet)));
-    row.appendChild(h("span", null, r0(c.treat)));
-    row.appendChild(h("span", "ktot", r0(c.total) + (c.unknown ? " 仮" : c.est ? " 推定" : "")));
+    const kc = (n, cls, tag) => { const s = h("span", cls, String(r0(n))); s.appendChild(h("small", "kunit", "kcal")); if (tag) s.appendChild(h("small", "ktag", tag)); return s; };
+    row.appendChild(kc(c.pate));
+    row.appendChild(kc(c.dry));
+    if (hasWet) row.appendChild(kc(c.wet));
+    row.appendChild(kc(c.treat));
+    row.appendChild(kc(c.total, "ktot", c.unknown ? "仮" : c.est ? "推定" : ""));
     t.appendChild(row);
   }
   const L = $("evList"); L.innerHTML = "";
@@ -1561,7 +1562,7 @@ function exportBackup() {
   const n = new Date();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ごはん記録バックアップ_" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + ".json";
+  a.download = "ナギのごはん記録バックアップ_" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + ".json";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast("バックアップを書き出しました");
