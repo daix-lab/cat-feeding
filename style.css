@@ -238,3 +238,25 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .ing-row { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 14px; }
 .ing-row.hit { background: #fde2e0; } .ing-row.watch { background: #fde7b8; }
 .ing-word { font-weight: 800; flex: none; }
+
+.kbox { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e8d9bf; }
+.k3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: start; }
+.k3 .k-mid { text-align: center; }
+.k-val { font-size: 22px; font-weight: 800; line-height: 1.2; color: #3b2a1a; }
+.k-unit { font-size: 12px; font-weight: 700; margin-left: 2px; color: #8a6a42; }
+.k-sub { font-size: 12px; font-weight: 700; color: #8a6a42; }
+.kbox .tag-kari { margin-left: 4px; vertical-align: middle; }
+.kmeter { height: 10px; background: #f1e6d3; border-radius: 6px; overflow: hidden; margin: 8px 0 2px; }
+.kmeter-fill { height: 100%; width: 0; border-radius: 6px; transition: width .3s; }
+#kcalBox.ok .kmeter-fill { background: #0f6b2e; }
+#kcalBox.warn .kmeter-fill { background: #f5b301; }
+#kcalBox.over .kmeter-fill { background: #d92d20; }
+#kcalBox.over #kLeft { color: #c4231a; }
+#kcalBox.over #kLeftLab { color: #c4231a; }
+.kdetail summary { font-size: 13px; font-weight: 700; color: #8a6a42; min-height: 36px; display: flex; align-items: center; }
+.kbox .kcal-line { margin-top: 0; padding-top: 0; border-top: 0; font-size: 14px; font-weight: 700; }
+.kbox-title { font-size: 13px; font-weight: 800; color: #5a4630; margin-bottom: 4px; }
+.kdetail summary { list-style: none; cursor: pointer; }
+.kdetail summary::-webkit-details-marker { display: none; }
+.kdetail summary::before { content: "▸"; margin-right: 6px; }
+.kdetail[open] summary::before { content: "▾"; }

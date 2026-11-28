@@ -435,14 +435,36 @@ function targetKcal() { return targetKcalImpl(); }
 
 function renderKcal(today) {
   const k = kcalOfDay(today), tg = targetKcal();
-  let s = "今日 合計" + r0(k.total) + (k.unknown ? "(仮)" : "");
-  s += tg ? " / 目安" + r0(tg.kcal) + "kcal" : " / 目安:体重の入力待ち";
-  s += "(パテ" + r0(k.pate) + "・ドライ" + r0(k.dry) + (state.foods.some(f => f.type === "wet") ? "・ウエット" + r0(k.wet) : "") + "・おやつ" + r0(k.treat) + ")";
-  $("kcalLine").textContent = s;
+  const unit = () => h("span", "k-unit", "kcal");
+  const tag = (txt) => h("span", "tag-kari", txt);
+  // 食べた
+  const eat = $("kEat"); eat.textContent = String(r0(k.total)); eat.appendChild(unit());
+  if (k.unknown) eat.appendChild(tag("仮")); else if (k.est) eat.appendChild(tag("推定"));
+  // 目安
+  const tgEl = $("kTarget"); tgEl.textContent = "";
+  if (tg) { tgEl.textContent = String(r0(tg.kcal)); tgEl.appendChild(unit()); tgEl.appendChild(tag(tg.vet ? "獣医さん確認" : "推定")); }
+  else { tgEl.textContent = "—"; tgEl.appendChild(h("div", "k-sub", "体重の入力待ち")); }
+  // あと
+  const leftEl = $("kLeft"), left = tg ? tg.kcal - k.total : null;
+  leftEl.textContent = "";
+  $("kLeftLab").textContent = left !== null && left < 0 ? "目安を超えた" : "あと";
+  if (left === null) leftEl.textContent = "—";
+  else { leftEl.textContent = String(r0(Math.abs(left))); leftEl.appendChild(unit()); }
+  // バー
+  const box = $("kcalBox"); box.classList.remove("ok", "warn", "over", "none");
+  const ratio = tg ? k.total / tg.kcal : 0;
+  box.classList.add(!tg ? "none" : ratio > 1 ? "over" : ratio >= 0.87 ? "warn" : "ok");
+  $("kMeter").style.width = (tg ? Math.min(100, ratio * 100) : 0) + "%";
+  // 内訳(くわしく)
+  const parts = ["パテ " + r0(k.pate) + "kcal", "ドライ " + r0(k.dry) + "kcal"];
+  if (state.foods.some(f => f.type === "wet")) parts.push("ウエット " + r0(k.wet) + "kcal");
+  parts.push("おやつ " + r0(k.treat) + "kcal");
+  $("kcalLine").textContent = "内訳:" + parts.join("・");
   const notes = [];
   if (k.unknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
-  if (k.est) notes.push("目分量のぶんはカロリーが「推定」です");
-  if (tg && tg.vet) notes.push("目安は獣医さん確認の値です"); else if (tg) notes.push("目安は体重から計算した「推定」です");
+  if (k.est) notes.push("「推定」:目分量のぶんは、いつもの量で換算したカロリーです");
+  if (!tg) notes.push("目安は、「猫」タブで体重を記録すると出ます");
+  else if (tg.vet) notes.push("目安は獣医さんに聞いた値です"); else notes.push("目安は体重から計算した「推定」です");
   $("kcalNote").textContent = notes.join("\n");
 }
 

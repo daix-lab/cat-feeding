@@ -40,8 +40,20 @@
     </div>
     <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
     <div id="todayLimit" class="limit-note"></div>
-    <div id="kcalLine" class="kcal-line"></div>
-    <div id="kcalNote" class="kcal-note"></div>
+    <div id="kcalBox" class="kbox">
+      <div class="kbox-title">今日のカロリー</div>
+      <div class="k3">
+        <div><div class="t-lab">食べた</div><div id="kEat" class="k-val"></div></div>
+        <div class="k-mid"><div class="t-lab">目安</div><div id="kTarget" class="k-val"></div></div>
+        <div class="t-right"><div id="kLeftLab" class="t-lab">あと</div><div id="kLeft" class="k-val"></div></div>
+      </div>
+      <div class="kmeter"><div id="kMeter" class="kmeter-fill"></div></div>
+      <details class="kdetail">
+        <summary>内訳・くわしく</summary>
+        <div id="kcalLine" class="kcal-line"></div>
+        <div id="kcalNote" class="kcal-note"></div>
+      </details>
+    </div>
     <label class="switch-row">
       <span>ご褒美の日<small id="rewardNote"></small></span>
       <input type="checkbox" id="reward" class="switch">
