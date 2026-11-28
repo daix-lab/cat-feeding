@@ -206,14 +206,6 @@ function render() {
   else card.classList.add("ok");
   $("remainLab").textContent = remain >= 0 ? "今日の上限まで あと" : "上限を超えた";
   $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
-  // 「あと」をボタンで入れる目安(1袋・1/2袋・1/3袋・1/4袋のどれで足りるか。ボタンに無い端数は「残ります」と出す)
-  let hint = "";
-  if (remain > 0) {
-    let r = remain; const parts = [];
-    [12, 6, 4, 3].forEach(b => { let c = 0; while (r >= b) { r -= b; c++; } if (c) parts.push(fmtBag(b) + (c > 1 ? "×" + c : "")); });
-    hint = parts.length ? "ボタンは" + parts.join(" + ") + "まで" + (r > 0 ? "(" + fmtBag(r) + "はなし)" : "") : fmtBag(r) + "は少なめ(ボタンなし)";
-  }
-  $("remainHint").textContent = hint;
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
@@ -257,12 +249,11 @@ function renderOpenRest(rem) {
   const head = h("div", "open-rest-head");
   head.appendChild(h("div", "open-rest-title", "開けている袋の残り " + fmtBag(rem)));
   box.appendChild(head);
-  box.appendChild(h("div", "open-rest-sub", "押すと、ボタンの下の量を「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
+  box.appendChild(h("div", "open-rest-sub", "押すと、ボタンの量を「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
     b.appendChild(h("span", "or-main", label));
-    b.appendChild(h("small", null, "今日の分に + " + fmtBag(u)));
     b.addEventListener("click", () => record(u));
     grid.appendChild(b);
   };
