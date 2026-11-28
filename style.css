@@ -297,3 +297,6 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .undo-mini { flex: none; min-height: 44px; padding: 2px 10px; line-height: 1.25; text-align: center; border: 2px solid #b8a68a; background: #fff; color: #5a4630; border-radius: 12px; font-size: 13px; font-weight: 700; }
 .undo-mini:active { background: #f4ead9; }
+
+.remain-hint { font-size: 12px; color: #5a4630; }
+.remain-hint:empty { display: none; }

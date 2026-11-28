@@ -206,6 +206,14 @@ function render() {
   else card.classList.add("ok");
   $("remainLab").textContent = remain >= 0 ? "あと" : "上限を超えた";
   $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
+  // 「あと」をボタンで入れる目安(1袋・1/2袋・1/3袋・1/4袋のどれで足りるか。ボタンに無い端数は「残ります」と出す)
+  let hint = "";
+  if (remain > 0) {
+    let r = remain; const parts = [];
+    [12, 6, 4, 3].forEach(b => { let c = 0; while (r >= b) { r -= b; c++; } if (c) parts.push(fmtBag(b) + (c > 1 ? "×" + c : "")); });
+    hint = parts.length ? "ボタンなら " + parts.join(" + ") + (r > 0 ? "(あと" + fmtBag(r) + "は残ります)" : "") : "あと" + fmtBag(r) + "(ボタンより少なめです)";
+  }
+  $("remainHint").textContent = hint;
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
