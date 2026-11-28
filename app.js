@@ -1130,7 +1130,7 @@ function pickPhoto() {
   });
   inp.click();
 }
-// 写真の拡大・位置を調整して、正方形(320×320)に切り抜いて入れる。丸い枠で見え方を確かめられる
+// 写真の拡大・縮小と位置を調整して、正方形(320×320)に切り抜いて入れる。丸い枠で見え方を確かめられる
 function adjustPhoto(img) {
   const OUT = 320;
   const draw = (cv, size, zoom, px, py) => {
@@ -1141,7 +1141,7 @@ function adjustPhoto(img) {
     c.drawImage(img, x * k, y * k, w * k, h * k);
   };
   askForm("写真の大きさ・位置", [
-    { name: "zoom", label: "大きさ(拡大)", type: "range", value: 1 },
+    { name: "zoom", label: "大きさ(縮小 ← → 拡大)", type: "range", value: 1 },
     { name: "px", label: "左右の位置", type: "range", value: 0 },
     { name: "py", label: "上下の位置", type: "range", value: 0 }
   ], v => {
@@ -1151,7 +1151,7 @@ function adjustPhoto(img) {
     toast("写真を入れました");
   });
   const box = $("dlg2Fields"), ins = box.querySelectorAll("input[type=range]");
-  const cfg = [[1, 3, 0.01], [-1, 1, 0.01], [-1, 1, 0.01]];
+  const cfg = [[0.3, 3, 0.01], [-1, 1, 0.01], [-1, 1, 0.01]];
   ins.forEach((r, i) => { r.min = cfg[i][0]; r.max = cfg[i][1]; r.step = cfg[i][2]; r.style.minHeight = "32px"; r.style.padding = "0"; r.style.border = "0"; });
   const pv = document.createElement("canvas"); pv.className = "photo-preview";
   box.insertBefore(pv, box.firstChild);
