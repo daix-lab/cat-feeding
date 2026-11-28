@@ -235,9 +235,7 @@ function render() {
   // いまの袋の残り(在庫の合計を1袋=12で割った余り。在庫が合っている前提の計算)
   const openRem = state.stockSet && state.stock > 0 ? state.stock % U : 0;
   $("openBagLine").textContent = openRem ? "いまの袋 あと" + fmtBag(openRem) + "(開けている袋の残り)" : "";
-  $("btnOpenRest").hidden = !openRem;
-  $("btnOpenRest").dataset.u = openRem;
-  $("btnOpenRest").textContent = "いまの袋の残りを全部 " + (openRem ? fmtBag(openRem) : "");
+  renderOpenRest(openRem);
   $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
 
   renderKcal(today);
@@ -252,6 +250,23 @@ function render() {
 }
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
 
+// いまの袋の残りを使い切る/残り+次の袋から1/4・1/3・1/2を足して1回で記録するボタン
+function renderOpenRest(rem) {
+  const box = $("openRestBox"); box.innerHTML = "";
+  box.hidden = !rem; if (!rem) return;
+  box.appendChild(h("div", "open-rest-title", "いまの袋の残り " + fmtBag(rem) + " を使うとき(1回で記録します)"));
+  const grid = h("div", "open-rest-grid");
+  const mk = (label, u) => {
+    const b = h("button", "open-rest"); b.type = "button";
+    b.appendChild(h("span", "or-main", label));
+    b.appendChild(h("small", null, "合計 " + fmtBag(u)));
+    b.addEventListener("click", () => record(u));
+    grid.appendChild(b);
+  };
+  mk("残りだけ", rem);
+  [3, 4, 6].forEach(x => { if (state.stock >= rem + x) mk("残り + " + fmtBag(x), rem + x); }); // 次の袋がある分だけ
+  box.appendChild(grid);
+}
 // 食べたものの全記録(パテ・ドライ・ウエット・おやつ)を時刻順に。raw は元のできごと
 function allEntries() {
   const all = [];
@@ -1614,7 +1629,6 @@ async function init() {
   }));
   $("btnUndo").addEventListener("click", undo);
   $("btnUndoTreat").addEventListener("click", undoTreat);
-  $("btnOpenRest").addEventListener("click", () => { const u = Number($("btnOpenRest").dataset.u); if (u > 0) record(u); });
   $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {
