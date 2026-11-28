@@ -123,9 +123,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .t-val { font-size: 30px; font-weight: 800; line-height: 1.15; color: #3b2a1a; }
 .limit-note { text-align: right; font-size: 13px; font-weight: 700; color: #8a6a42; }
 #todayCard.over #remainLab { color: #c4231a; }
-#todayCard .t-val.remain { color: #c4231a; font-weight: 800; }
+#todayCard .t-val.remain { color: #c4231a; font-weight: 800; background: #ffe45c; display: inline-block; padding: 0 10px; border-radius: 8px; }
 #todayCard.ok .meter-fill { background: #0f6b2e; }
-.cut-day { font-weight: 800; color: #c4231a; }
+.cut-day { font-weight: 800; color: #c4231a; background: #ffe45c; padding: 0 5px; border-radius: 4px; }
 /* 前回:時刻と量の札 */
 .chips { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #f1e6d3; color: #3b2a1a; font-size: 18px; font-weight: 800; border: 0; }
