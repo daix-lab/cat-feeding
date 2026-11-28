@@ -843,6 +843,13 @@ function askFoodFields(type, f) {
   if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
   fields.push({ name: "bought", label: "購入日(任意)", type: "date", value: f && f.bought || "" });
+  if (type === "pate") { // パテの在庫(「在庫を数え直す」と同じ。空なら変えない)
+    const whole = state.stockSet ? Math.floor(state.stock / U) : "", cur = state.stockSet ? state.stock % U : 0;
+    const rest = [[0, "なし"]]; [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach(i => rest.push([i, fmtBag(i)]));
+    fields.push({ name: "_stock", label: "", type: "note", help: "在庫(任意)。入れると、いまの在庫をこの数に置き換えます。空のままなら、在庫は変えません。別の値段の袋を足したいときは「今日」タブの「以前からある在庫を足す」を使ってください。" });
+    fields.push({ name: "stockN", label: "未開封の袋 ○袋", type: "number", step: "1", value: whole });
+    fields.push({ name: "stockR", label: "開けている袋の残り", type: "select", options: rest.map(([v, tx]) => [String(v), tx]), value: String(cur) });
+  }
   fields.push({ name: "ingredients", label: "原材料(任意)", help: "袋や公式サイトの「原材料」をそのまま写してください", type: "textarea", value: f && f.ingredients || "" });
   fields.push({ name: "analysis", label: "成分(任意)", help: "粗たんぱく質・粗脂肪・水分など、袋や公式サイトの「成分」を写してください", type: "textarea", value: f && f.analysis || "" });
   askForm(f ? "フードを編集" : (TYPE_LABEL[type] + "を登録"), fields, v => {
@@ -857,7 +864,12 @@ function askFoodFields(type, f) {
     else if (f && f.n) Object.assign(e, f.n); // おやつの成分の数字は、編集の画面に無いので引き継ぐ
     if (f && f.preset) e.preset = f.preset; // 「まとめて入れる」の印を引き継ぐ(名前を変えても再表示しない)
     if (type === "pate") { delete e.price; if (v.price > 0) saveSettings(Object.assign({}, state.settings, { price: Math.round(v.price * 100) / 100 })); }
-    addEvent(e); toast("登録しました");
+    addEvent(e);
+    if (type === "pate" && v.stockN !== null && v.stockN >= 0) { // 入れた在庫が今と違うときだけ、数え直しとして記録する
+      const u = Math.floor(v.stockN) * U + Number(v.stockR);
+      if (!state.stockSet || u !== state.stock) addEvent({ id: newId(), k: "r", t: Date.now() + 1, u });
+    }
+    toast("登録しました");
   }, f && f.type !== "pate" ? { onDelete: () => {
     if (!confirm("「" + f.name + "」を一覧から消します(これまでの記録は残ります)。よろしいですか?")) return;
     addEvent({ id: newId(), k: "fd", t: Date.now(), fid: f.fid, type: f.type, name: f.name, del: true }); toast("消しました");
