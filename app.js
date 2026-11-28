@@ -15,6 +15,8 @@ const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしる�
 const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4 }; // price は仮の値
 
 let events = [];
+let offlineSince = null, lastSyncAt = null; // 保存先の最新の記録を、まだ受け取れていない時刻/最後に最新だと確かめた時刻
+const SYNC_WAIT_MS = 10000;
 let serverEvents = []; // 最後に保存先(または端末)から受け取った記録
 let rawSettingsCache = null;
 let state = derive([], null);
@@ -170,8 +172,14 @@ function showView() {
   const sy = $("syncLine");
   if (main && status.mode === "fire") {
     sy.hidden = false;
-    sy.textContent = status.pending ? "⏳ まだ送れていない記録があります(つながると自動で送ります)" : (status.offline ? "📴 オフライン(前に読んだ記録を表示中)" : "☁ 共有中");
-    sy.className = "sync" + (status.pending ? " wait" : "");
+    const wait = offlineSince ? Date.now() - offlineSince : 0;
+    let txt, cls = "sync";
+    if (status.pending) { txt = "⏳ まだ送れていない記録があります(つながると自動で送ります)"; cls += " wait"; }
+    else if (status.offline && wait < SYNC_WAIT_MS) { txt = "🔄 最新の記録を取得中…(いまは前回の記録を表示しています)"; cls += " wait"; }
+    else if (status.offline) { txt = "⚠ 最新の記録を取得できていません。前回の記録を表示しています。「最新に更新」を押すか、Wi-Fi・電波を確かめてください"; cls += " bad"; }
+    else txt = "☁ 共有中・最新です" + (lastSyncAt ? "(" + new Date(lastSyncAt).getHours() + ":" + pad(new Date(lastSyncAt).getMinutes()) + " に確認)" : "");
+    $("syncText").textContent = txt;
+    sy.className = cls;
   } else sy.hidden = true;
   $("accountCard").hidden = status.mode !== "fire";
   $("accountLine").textContent = status.email ? "ログイン中:" + status.email : "";
@@ -1556,6 +1564,12 @@ async function init() {
   $("dlg2Cancel").addEventListener("click", () => $("dlg2").close("cancel"));
   document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("btnAddFood").addEventListener("click", () => askFood(null));
+  $("btnSync").addEventListener("click", async () => {
+    if (!store) return;
+    toast("つなぎ直しています…");
+    offlineSince = Date.now(); setTimeout(render, SYNC_WAIT_MS + 500); render();
+    await store.reconnect();
+  });
   $("btnMoveV1").addEventListener("click", moveV1);
   $("btnLogin").addEventListener("click", () => store && store.login());
   $("btnLogoutGate").addEventListener("click", () => store && store.logout());
@@ -1564,7 +1578,14 @@ async function init() {
   showView();
   store = await createStore(
     (list, s) => { serverEvents = list; events = list; rawSettingsCache = s; refresh(); if (!$("settingsView").hidden) fillSettings(); },
-    st => { status = st; render(); },
+    st => {
+      status = st;
+      if (st.state === "ready" && st.mode === "fire") {
+        if (st.offline) { if (!offlineSince) { offlineSince = Date.now(); setTimeout(render, SYNC_WAIT_MS + 500); } }
+        else { offlineSince = null; lastSyncAt = Date.now(); }
+      }
+      render();
+    },
     // 保存に失敗したとき:画面に出ていた分を、保存されている記録に戻して、はっきり知らせる(黙って消えないように)
     msg => { events = serverEvents.slice(); refresh(); toast(msg + "。入力した内容は保存されていません", 6000); }
   );

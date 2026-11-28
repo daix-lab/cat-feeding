@@ -31,7 +31,7 @@ function localStore(onChange, onStatus, onError) {
     remove(e) { data.events = data.events.filter(x => x.id !== e.id); save(); },
     saveSettings(s) { data.settings = clean(s); save(); },
     async replaceAll(events, s) { data.events = clean(events); if (s) data.settings = clean(s); save(); },
-    login() {}, logout() {}
+    login() {}, logout() {}, async reconnect() {}
   };
 }
 
@@ -49,7 +49,9 @@ async function fireStore(cfg, onChange, onStatus, onError) {
   }
   const app = A.initializeApp(cfg);
   const auth = Au.getAuth(app);
-  const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+  // experimentalForceLongPolling:Wi-Fi(ルーターや回線)によっては、Firestore の常時接続(WebChannel のストリーム)が通らず、
+  // 「Wi-Fi だと古い記録のまま・4G だと最新になる」ことがある。常に長いポーリングでつなぐ形にして、通りやすくする。
+  const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalForceLongPolling: true });
   const months = F.collection(db, "months");
   const settingsRef = F.doc(db, "config", "settings");
   let unsub = [];
@@ -111,6 +113,8 @@ async function fireStore(cfg, onChange, onStatus, onError) {
         else if (!(e && e.code === "auth/popup-closed-by-user" || e && e.code === "auth/cancelled-popup-request")) onStatus({ state: "signedOut", msg: "ログインできませんでした(" + (e && e.code || "不明") + ")" });
       }
     },
+    // つなぎ直す(Wi-Fi が不安定で、古い記録のままのとき用)
+    async reconnect() { try { await F.disableNetwork(db); await F.enableNetwork(db); } catch (e) { /* つながらなければ、そのまま */ } },
     logout() { Au.signOut(auth); }
   };
 }
