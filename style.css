@@ -131,3 +131,4 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #f1e6d3; color: #3b2a1a; font-size: 18px; font-weight: 800; border: 0; }
 .chip-time { background: #fff3dc; border: 2px solid #f59e0b; }
 .chip-time:active { background: #fde7b8; }
+#stockNote { white-space: nowrap; font-size: min(13px, 3.1vw); }
