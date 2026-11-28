@@ -1298,11 +1298,21 @@ const PRESETS = [
     ingredients: "肉類(チキン等)、魚介類(かつお、まぐろ等)、穀類、調味料(アミノ酸等)、ビタミン類(B1、B2、B6、B12、E、K、コリン、ナイアシン、パントテン酸、ビオチン、葉酸)、ミネラル類(Ca、Cl、Cu、Fe、I、K、Mg、Mn、Na、P、Zn)、アミノ酸類(タウリン)、増粘多糖類、ポリリン酸Na" },
   { type: "dry", name: "キャネットチップ ミックス", gPerBag: 2700, kcalBag: 350 * 2700 / 100, n: { np: 27, nf: 9, nca: 1.1, nph: 0.9, nmg: 0.12 },
     analysis: "たんぱく質 27.0%以上\n脂質 9.0%以上\n粗繊維 4.5%以下\n灰分 10.0%以下\n水分 10.0%以下\nカルシウム 1.1%(標準値)\nリン 0.9%(標準値)\nマグネシウム 0.12%(標準値)\n代謝エネルギー 約350kcal/100g\n原産国:日本",
-    ingredients: "穀類(とうもろこし、コーングルテンミール、等)、肉類(チキンミール、ミートミール、チキンレバーパウダー、等)、豆類(おから、脱脂大豆、等)、油脂類(動物性油脂、等)、魚介類(フィッシュミール:DHA・EPA源、フィッシュエキス、まぐろエキス、かつおエキス、舌平目エキス、しらすエキス、等)、ビール酵母、ビタミン類(A、D3、E、K3、B1、B2、パントテン酸、ナイアシン、B6、葉酸、ビオチン、B12、コリン、イノシトール)、ミネラル類(カルシウム、リン、ナトリウム、カリウム、塩素、鉄、コバルト、銅、マンガン、亜鉛、ヨウ素)、アミノ酸類(メチオニン、タウリン)、着色料(赤102)、酸化防止剤(ローズマリー抽出物、ミックストコフェロール)" }
+    ingredients: "穀類(とうもろこし、コーングルテンミール、等)、肉類(チキンミール、ミートミール、チキンレバーパウダー、等)、豆類(おから、脱脂大豆、等)、油脂類(動物性油脂、等)、魚介類(フィッシュミール:DHA・EPA源、フィッシュエキス、まぐろエキス、かつおエキス、舌平目エキス、しらすエキス、等)、ビール酵母、ビタミン類(A、D3、E、K3、B1、B2、パントテン酸、ナイアシン、B6、葉酸、ビオチン、B12、コリン、イノシトール)、ミネラル類(カルシウム、リン、ナトリウム、カリウム、塩素、鉄、コバルト、銅、マンガン、亜鉛、ヨウ素)、アミノ酸類(メチオニン、タウリン)、着色料(赤102)、酸化防止剤(ローズマリー抽出物、ミックストコフェロール)" },
+  // おやつ(2026-11-28 にユーザーが知らせた3つ。成分は各販売ページの表示。kcalUse=1回あたり=「1回の量」の推定をかけた値)
+  { type: "treat", name: "フジサワ カニ入りかま", kcalUse: 3.5, n: { np: 21, nf: 5 },
+    analysis: "粗たん白質 21.0%以上\n粗脂肪 5.0%以上\n粗繊維 0.5%以下\n粗灰分 7.0%以下\n水分 15.0%以下\n代謝エネルギー 347kcal/100g(120g入り)\n1回=軽く一つまみ≒1g と仮定(推定)→ 約3.5kcal",
+    ingredients: "たらすり身、小麦でんぷん、かに肉、食塩、植物油脂、ソルビトール、調味料(アミノ酸等)、着色料(紅麹・コチニール・アナトー)" },
+  { type: "treat", name: "カインズ 減塩にぼし", kcalUse: 13.4, n: { np: 69.6, nf: 5.3 },
+    analysis: "粗たん白質 69.6%以上\n粗脂肪 5.3%以上\n粗繊維 1.7%以下\n粗灰分 11.5%以下\n水分 10.5%以下\n代謝エネルギー 335kcal/100g(250g入り)\n1回=約4本≒4g と仮定(1本の重さは記載なし・推定)→ 約13.4kcal",
+    ingredients: "いわし、酸化防止剤(ビタミンE)" },
+  { type: "treat", name: "シーバ とろ〜り メルティ とりささみ&お魚味", kcalUse: 8, n: { np: 5.0, nf: 0.2 },
+    analysis: "タンパク質 5.0%以上\n脂質 0.2%以上\n粗繊維 0.5%以下\n灰分 3.0%以下\n水分 90.0%以下\n代謝エネルギー 8kcal/本(12g×40P)\n1回=1本 → 8kcal",
+    ingredients: "肉類(鶏肉、ささみ等)、魚類(かつお、サーモン、白身魚、まぐろエキス等)、増粘安定剤(加工でん粉)、調味料(アミノ酸等)、増粘多糖類、EDTA-Na、発色剤(亜硝酸Na)" }
 ];
 function presetTarget(p) { return state.foods.find(f => p.fid ? f.fid === p.fid : (f.name === p.name && f.type === p.type)); }
 function presetsPending() {
-  return PRESETS.filter(p => { const f = presetTarget(p); return !f || !f.gPerBag || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
+  return PRESETS.filter(p => { const f = presetTarget(p); if (p.type === "treat") return !f || !f.kcalUse || !f.ingredients || !f.n || f.n.np == null; return !f || !f.gPerBag || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
 }
 function applyPresets() {
   const list = presetsPending();
@@ -1313,15 +1323,15 @@ function applyPresets() {
   list.forEach(p => {
     const f = presetTarget(p) || {};
     const e = { id: newId(), k: "fd", t: Date.now(), fid: f.fid || p.fid || newId(), type: p.type, name: f.name || p.name };
-    const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g;
-    e.kcalBag = p.kcalBag;
+    if (p.type === "treat") e.kcalUse = f.kcalUse || p.kcalUse;
+    else { const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g; e.kcalBag = p.kcalBag; }
     ["kcalUse", "price", "usual"].forEach(k => { if (f[k]) e[k] = f[k]; });
     if (f.shop) e.shop = f.shop;
     Object.assign(e, f.n || {}, p.n);
     e.ingredients = p.ingredients; e.analysis = p.analysis;
     addEvent(e);
   });
-  toast("入れました。カルカンの1袋のg数は、「編集」で入れてください");
+  toast("入れました。カルカンの1袋のg数は、「編集」で入れてください(おやつの1回のkcalは推定です)");
 }
 
 /* ---------- 栄養のチェック(A)と原材料のチェック(B) ---------- */
