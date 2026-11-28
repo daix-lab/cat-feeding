@@ -1231,10 +1231,10 @@ function renderCoefBoxes(c) {
 }
 
 /* ---------- 登録データの一括入力(ユーザーが知らせてくれた2つのフード) ---------- */
-// 2026-11-28 にユーザーが知らせた、公式サイトの値。1袋のg数が分からないカルカンは、入れていない(本人が入れる)。
+// 2026-11-28 にユーザーが知らせた、公式サイトの値(カルカンの1袋は60g)。
 // キャネットの1袋あたりのカロリーは「約350kcal/100g × 2700g」で計算した値(推定)。
 const PRESETS = [
-  { fid: "pate", type: "pate", name: "カルカン やわらかパテ", kcalBag: 37, n: { np: 7.5, nf: 1.0 },
+  { fid: "pate", type: "pate", name: "カルカン やわらかパテ", gPerBag: 60, kcalBag: 37, n: { np: 7.5, nf: 1.0 },
     analysis: "たんぱく質 7.5%以上\n脂質 1.0%以上\n粗繊維 0.5%以下\n灰分 3.0%以下\n水分 88.0%以下\n代謝エネルギー(1袋あたり) 37kcal",
     ingredients: "肉類(チキン等)、魚介類(かつお、まぐろ等)、穀類、調味料(アミノ酸等)、ビタミン類(B1、B2、B6、B12、E、K、コリン、ナイアシン、パントテン酸、ビオチン、葉酸)、ミネラル類(Ca、Cl、Cu、Fe、I、K、Mg、Mn、Na、P、Zn)、アミノ酸類(タウリン)、増粘多糖類、ポリリン酸Na" },
   { type: "dry", name: "キャネットチップ ミックス", gPerBag: 2700, kcalBag: 350 * 2700 / 100, n: { np: 27, nf: 9, nca: 1.1, nph: 0.9, nmg: 0.12 },
@@ -1243,7 +1243,7 @@ const PRESETS = [
 ];
 function presetTarget(p) { return state.foods.find(f => p.fid ? f.fid === p.fid : (f.name === p.name && f.type === p.type)); }
 function presetsPending() {
-  return PRESETS.filter(p => { const f = presetTarget(p); return !f || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
+  return PRESETS.filter(p => { const f = presetTarget(p); return !f || !f.gPerBag || !f.kcalBag || !f.ingredients || !f.n || f.n.np == null; });
 }
 function applyPresets() {
   const list = presetsPending();
