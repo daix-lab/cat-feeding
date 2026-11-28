@@ -1137,7 +1137,7 @@ function adjustPhoto(img) {
     const s = Math.max(OUT / img.width, OUT / img.height) * zoom, w = img.width * s, h = img.height * s;
     const x = (OUT - w) / 2 * (1 + px), y = (OUT - h) / 2 * (1 + py); // 左(-1)で画像の左端、右(1)で右端、上下も同じ
     cv.width = cv.height = size; const k = size / OUT, c = cv.getContext("2d");
-    c.fillStyle = "#f1e6d3"; c.fillRect(0, 0, size, size);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, size, size);
     c.drawImage(img, x * k, y * k, w * k, h * k);
   };
   askForm("写真の大きさ・位置", [
