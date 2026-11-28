@@ -43,7 +43,9 @@ function derive(list, rawSettings) {
       const r = take(e.u); stock -= r.used;
       logs.push({ id: e.id, t: e.t, u: e.u, c: isFinite(e.c) ? e.c : r.cost, raw: e });
     } else if (e.k === "b" && e.u > 0) {
-      lots.push({ u: e.u, p: Number(e.p) || settings.price }); stock += e.u; stockSet = true;
+      const lot = { u: e.u, p: Number(e.p) || settings.price };
+      if (e.front) lots.unshift(lot); else lots.push(lot); // front=以前からある在庫(先に使う)
+      stock += e.u; stockSet = true;
     } else if (e.k === "r" && e.u >= 0) {
       const diff = e.u - stock;
       if (diff < 0) take(-diff); else if (diff > 0) lots.push({ u: diff, p: settings.price });
@@ -152,7 +154,7 @@ function render() {
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
-  $("cutNote").textContent = "1日の区切りは" + state.settings.cutoff + "時です(いまは「" + keyLabel(today) + "」の分)";
+  $("cutNote").innerHTML = "1日の区切りは" + state.settings.cutoff + "時です(いまは「<b class=\"cut-day\">" + keyLabel(today) + "</b>」の分)";
 
   // 前回
   renderLast(now);
@@ -180,6 +182,8 @@ function render() {
     $("stockLine").textContent = "在庫 あと" + fmtBag(state.stock) + "(約" + trim(days) + "日分)";
     $("stockNote").textContent = "ごはんを記録すると自動で減ります(1日 " + fmtBag(limitUnits()) + " で計算)。";
   }
+
+  $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + l.p + "円").join("、") : "";
 
   // アラート
   const al = $("alert");
@@ -275,6 +279,18 @@ function editLastTime() {
     events = events.filter(e => e !== last.raw); events.push(ne); refresh();
     store.remove(last.raw); store.add(ne);
     toast("時刻を " + n.getHours() + ":" + pad(n.getMinutes()) + " に直しました");
+  });
+}
+// 以前からある在庫を足す(別の値段。先に買った袋として、先に使う順に入れる。「いつもの値段」は変えない)
+function askOldStock() {
+  askNumber("以前からある在庫", "袋の数", "", "any", bags => {
+    if (!(bags > 0)) { toast("袋の数を入れてください"); return; }
+    askNumber("以前からある在庫", "その1袋の値段(円・小数第二位まで)", state.settings.price, "0.01", p => {
+      p = Math.round(p * 100) / 100;
+      if (!(p > 0)) { toast("値段を入れてください"); return; }
+      addEvent({ id: newId(), k: "b", t: Date.now(), u: toUnits(bags), p, front: true });
+      toast(trim(bags) + "袋(1袋 " + p + "円)を、先に使う在庫として足しました");
+    });
   });
 }
 function buy(bags, price) {
@@ -431,6 +447,7 @@ async function init() {
   }));
   $("btnUndo").addEventListener("click", undo);
   $("btnEditTime").addEventListener("click", editLastTime);
+  $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {
     addEvent({ id: newId(), k: "w", t: Date.now(), day: dayKey(Date.now()), on: e.target.checked });

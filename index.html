@@ -47,7 +47,7 @@
 
   <section class="card">
     <div id="lastTime" class="last">前回 —</div>
-    <div id="lastChips" class="chips"><button id="btnEditTime" class="chip chip-time" type="button" aria-label="前回の時刻を直す"></button><span id="lastAmt" class="chip"></span></div>
+    <div id="lastChips" class="chips"><span id="lastAmt" class="chip"></span><button id="btnEditTime" class="chip chip-time" type="button" aria-label="前回の時刻を直す"></button></div>
   </section>
 
   <section class="card">
@@ -67,12 +67,14 @@
     <div class="card-title">在庫</div>
     <div id="stockLine" class="stock-line">—</div>
     <div id="stockNote" class="note"></div>
+    <div id="lotNote" class="note"></div>
     <div class="buy-row">
       <span class="buy-label">買った</span>
       <button class="buy" data-n="8" type="button">+8</button>
       <button class="buy" data-n="12" type="button">+12</button>
       <button id="btnBuyOther" class="buy" type="button">バラ</button>
     </div>
+    <button id="btnOldStock" class="outline" type="button">以前からある在庫(別の値段)を足す</button>
     <button id="btnRecount" class="outline" type="button">在庫を数え直す</button>
   </section>
 
