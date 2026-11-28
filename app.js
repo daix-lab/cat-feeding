@@ -118,7 +118,7 @@ function render() {
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
-  $("cutNote").textContent = "1日の区切りは午前" + state.settings.cutoff + "時です(いまは「" + keyLabel(today) + "」の分)";
+  $("cutNote").textContent = "1日の区切りは" + state.settings.cutoff + "時です(いまは「" + keyLabel(today) + "」の分)";
 
   // 前回
   renderLast(now);
@@ -257,7 +257,7 @@ function buy(bags, price) {
   save(); render(); toast(bags + "袋(1袋 " + price + "円)買い足しました");
 }
 function askBuy(bags) {
-  askNumber(bags + "袋 買いました", "1袋の値段(円)", state.settings.price, "any", p => { if (p > 0) buy(bags, p); else toast("値段を入れてください"); });
+  askNumber(bags + "袋 買いました", "1袋の値段(円・小数第二位まで)", state.settings.price, "0.01", p => { p = Math.round(p * 100) / 100; if (p > 0) buy(bags, p); else toast("値段を入れてください"); });
 }
 
 let toastTimer;
@@ -295,7 +295,7 @@ function bindSetting(id, key, min) {
   $(id).addEventListener("change", e => {
     const v = parseFloat(e.target.value);
     if (!isFinite(v) || v < min) { fillSettings(); toast("正しい数字を入れてください"); return; }
-    state.settings[key] = v; save(); render();
+    state.settings[key] = key === "price" ? Math.round(v * 100) / 100 : v; save(); render();
   });
 }
 function showSettings(on) {
@@ -331,7 +331,7 @@ function importBackup(file) {
 /* ---------- 起動 ---------- */
 function init() {
   const sel = $("setCutoff");
-  for (let h = 0; h < 24; h++) { const o = document.createElement("option"); o.value = h; o.textContent = "午前" + h + "時"; sel.appendChild(o); }
+  for (let h = 0; h < 24; h++) { const o = document.createElement("option"); o.value = h; o.textContent = h + "時"; sel.appendChild(o); }
   document.querySelectorAll(".rec").forEach(b => b.addEventListener("click", () => record(Number(b.dataset.u))));
   document.querySelectorAll(".buy[data-n]").forEach(b => b.addEventListener("click", () => askBuy(Number(b.dataset.n))));
   $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) askBuy(v); }));
