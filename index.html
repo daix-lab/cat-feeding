@@ -32,9 +32,12 @@
 
   <section class="card" id="todayCard">
     <div class="card-title">今日の量</div>
-    <div class="big-row"><span id="todayBig" class="big">0</span><span id="todayLimit" class="big-sub"></span></div>
-    <div id="todayRemain" class="remain"></div>
+    <div class="today-row">
+      <div><div class="t-lab">食べた</div><div id="todayBig" class="t-val">0</div></div>
+      <div class="t-right"><div id="remainLab" class="t-lab">あと</div><div id="todayRemain" class="t-val remain"></div></div>
+    </div>
     <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
+    <div id="todayLimit" class="limit-note"></div>
     <label class="switch-row">
       <span>ご褒美の日<small id="rewardNote"></small></span>
       <input type="checkbox" id="reward" class="switch">
@@ -44,7 +47,7 @@
 
   <section class="card">
     <div id="lastTime" class="last">前回 —</div>
-    <div class="last-row"><div id="lastSub" class="note"></div><button id="btnEditTime" class="mini" type="button" hidden>✎ 時刻を直す</button></div>
+    <div id="lastChips" class="chips"><button id="btnEditTime" class="chip chip-time" type="button" aria-label="前回の時刻を直す"></button><span id="lastAmt" class="chip"></span></div>
   </section>
 
   <section class="card">

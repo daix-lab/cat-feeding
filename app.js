@@ -140,14 +140,15 @@ function render() {
   const remain = lim - used;
 
   // 今日の量
-  $("todayBig").textContent = fmtNum(used);
-  $("todayLimit").textContent = "/ " + fmtBag(lim);
+  $("todayBig").textContent = fmtBag(used);
+  $("todayLimit").textContent = "上限 " + fmtBag(lim);
   const card = $("todayCard");
   card.classList.remove("ok", "warn", "over");
   if (used > lim) card.classList.add("over");
   else if (used >= lim * 0.87) card.classList.add("warn");
   else card.classList.add("ok");
-  $("todayRemain").textContent = remain >= 0 ? "残り " + fmtBag(remain) : "上限を " + fmtBag(-remain) + " 超えました";
+  $("remainLab").textContent = remain >= 0 ? "あと" : "上限を超えた";
+  $("todayRemain").textContent = remain >= 0 ? fmtNum(remain) : fmtBag(-remain);
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
   $("reward").checked = !!state.rewardDays[today];
   $("rewardNote").textContent = "オンで今日の上限が " + fmtBag(rewardUnits()) + " になります";
@@ -193,8 +194,8 @@ function addLi(ul, text) { const li = document.createElement("li"); li.textConte
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
 
 function renderLast(now) {
-  $("btnEditTime").hidden = !state.logs.length;
-  if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; $("lastSub").textContent = ""; return; }
+  $("lastChips").hidden = !state.logs.length;
+  if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; return; }
   const last = state.logs[state.logs.length - 1];
   const min = Math.floor((now - last.t) / 60000);
   let ago;
@@ -204,7 +205,8 @@ function renderLast(now) {
   else ago = Math.floor(min / 1440) + "日前";
   $("lastTime").textContent = "前回 " + ago;
   const d = new Date(last.t);
-  $("lastSub").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " に " + fmtBag(last.u);
+  $("btnEditTime").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " ✎";
+  $("lastAmt").textContent = fmtBag(last.u);
 }
 
 function renderHistory(today, totals) {

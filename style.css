@@ -115,5 +115,18 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .sync.wait { color: #b26a00; }
 .gate-msg { white-space: pre-line; font-size: 17px; font-weight: 600; margin: 4px 0 8px; }
 .wide { width: 100%; margin-top: 8px; }
-.last-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.mini { flex: none; min-height: 40px; margin-top: 6px; padding: 0 12px; border: 2px solid #b8a68a; background: #fff; color: #5a4630; border-radius: 12px; font-size: 14px; font-weight: 700; }
+/* 今日の量:食べた(左)とあと(右) */
+#todayCard .card-title { color: #5a4630; }
+.today-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 2px; }
+.t-right { text-align: right; }
+.t-lab { font-size: 13px; font-weight: 700; color: #8a6a42; }
+.t-val { font-size: 30px; font-weight: 800; line-height: 1.15; color: #3b2a1a; }
+.limit-note { text-align: right; font-size: 13px; font-weight: 700; color: #8a6a42; }
+#todayCard.ok .t-val.remain { color: #0f6b2e; } #todayCard.ok .meter-fill { background: #0f6b2e; }
+#todayCard.warn .t-val.remain { color: #a55f00; }
+#todayCard.over .t-val.remain, #todayCard.over #remainLab { color: #c4231a; }
+/* 前回:時刻と量の札 */
+.chips { display: flex; gap: 8px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #f1e6d3; color: #3b2a1a; font-size: 18px; font-weight: 800; border: 0; }
+.chip-time { background: #fff3dc; border: 2px solid #f59e0b; }
+.chip-time:active { background: #fde7b8; }
