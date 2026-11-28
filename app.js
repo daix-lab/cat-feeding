@@ -6,7 +6,7 @@
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
    cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
-   fd には成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る */
+   fd には購入日 bought("YYYY-MM-DD")、成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る */
 import { createStore } from "./store.js";
 
 const U = 12;
@@ -98,7 +98,7 @@ function derive(list, rawSettings) {
     const d = foodDefs[id];
     if (d.del) continue;
     const f = { fid: id, name: d.name || "(名前なし)", type: d.type, gPerBag: num(d.gPerBag), kcalBag: num(d.kcalBag) || (num(d.kcal100) && num(d.gPerBag) ? num(d.kcal100) * num(d.gPerBag) / 100 : null), kcalUse: num(d.kcalUse),
-      price: num(d.price), shop: d.shop || "", preset: d.preset || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
+      price: num(d.price), shop: d.shop || "", bought: /^\d{4}-\d{2}-\d{2}$/.test(d.bought || "") ? d.bought : "", preset: d.preset || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
     f.n = {};
     ["np", "nf", "nca", "nph", "nna", "nmg", "ntau"].forEach(k => { const x = num(d[k]); if (x !== null) f.n[k] = x; });
     foodMap[id] = f; foods.push(f);
@@ -779,9 +779,10 @@ function renderFoods() {
       rows.push(["1袋あたり", f.kcalBag ? fmtG(f.kcalBag) + "kcal" : null]);
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
-    rows.push(["1袋の値段", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
+    rows.push(["1袋の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
     if (isG(f.type)) rows.push(["いつもの量", f.usual ? fmtG(f.usual) + "g" : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
+    if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab));
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1袋あたり" || lab === "1回あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
@@ -823,15 +824,17 @@ function askFoodFields(type, f) {
     fields.push({ name: "_sec", label: "", type: "note", help: "成分の数字(100gあたり・%)。公式サイトの成分表を見て入れます。空でもかまいません(「栄養のチェック」で、その成分は判定されません)。袋の「成分」は最低保証値や最大値のことが多く、実際の値とはずれます。" });
     NUTR.forEach(n => fields.push({ name: n.k, label: n.name + "(%)", type: "number", step: "any", value: f && f.n && f.n[n.k] != null ? f.n[n.k] : "" }));
   }
-  fields.push({ name: "price", label: "1袋の値段(円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
+  fields.push({ name: "price", label: "購入金額(1袋の値段・税込・円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
   if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
+  fields.push({ name: "bought", label: "購入日(任意)", type: "date", value: f && f.bought || "" });
   fields.push({ name: "ingredients", label: "原材料(任意)", help: "袋や公式サイトの「原材料」をそのまま写してください", type: "textarea", value: f && f.ingredients || "" });
   fields.push({ name: "analysis", label: "成分(任意)", help: "粗たんぱく質・粗脂肪・水分など、袋や公式サイトの「成分」を写してください", type: "textarea", value: f && f.analysis || "" });
   askForm(f ? "フードを編集" : (TYPE_LABEL[type] + "を登録"), fields, v => {
     const e = { id: newId(), k: "fd", t: Date.now(), fid: f ? f.fid : newId(), type, name: v.name.trim() };
     ["gPerBag", "kcalBag", "kcalUse", "price", "usual"].forEach(k => { if (v[k] > 0) e[k] = Math.round(v[k] * 100) / 100; });
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
+    if (v.bought) e.bought = v.bought;
     if (v.ingredients && v.ingredients.trim()) e.ingredients = v.ingredients.trim();
     if (v.analysis && v.analysis.trim()) e.analysis = v.analysis.trim();
     if (type !== "treat") NUTR.forEach(n => { if (v[n.k] > 0) e[n.k] = Math.round(v[n.k] * 1000) / 1000; });
@@ -849,9 +852,10 @@ function askFoodFields(type, f) {
 function renderHistTab() {
   const today = dayKey(Date.now()), t = $("kcalTable"); t.innerHTML = "";
   const hasWet = state.foods.some(f => f.type === "wet");
-  const cols = hasWet ? "1.3fr 1fr 1fr 1.2fr 1fr 1.5fr" : "";
+  const cols = hasWet ? "1.5fr 1.4fr 1fr 1.3fr 1fr 1.6fr" : "";
+  t.classList.toggle("dense", hasWet);
   const head = h("div", "krow khead"); head.style.gridTemplateColumns = cols;
-  ["日", pateLabel(), "ドライ"].concat(hasWet ? ["ウエット"] : [], ["おやつ", "合計"]).forEach(x => head.appendChild(h("span", null, x)));
+  ["日", hasWet ? "ウエット\n(パテ)" : pateLabel(), "ドライ"].concat(hasWet ? ["ウエット"] : [], ["おやつ", "合計"]).forEach(x => head.appendChild(h("span", null, x)));
   t.appendChild(head);
   for (let i = 0; i < 14; i++) {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
@@ -1120,18 +1124,39 @@ function pickPhoto() {
   inp.addEventListener("change", () => {
     const file = inp.files[0]; if (!file) return;
     const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, 320 / Math.max(img.width, img.height));
-      const cv = document.createElement("canvas"); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      saveSettings(Object.assign({}, state.settings, { photo: cv.toDataURL("image/jpeg", 0.8) }));
-      toast("写真を入れました");
-    };
+    img.onload = () => { URL.revokeObjectURL(url); adjustPhoto(img); };
     img.onerror = () => { URL.revokeObjectURL(url); toast("この写真は読み込めませんでした"); };
     img.src = url;
   });
   inp.click();
+}
+// 写真の拡大・位置を調整して、正方形(320×320)に切り抜いて入れる。丸い枠で見え方を確かめられる
+function adjustPhoto(img) {
+  const OUT = 320;
+  const draw = (cv, size, zoom, px, py) => {
+    const s = Math.max(OUT / img.width, OUT / img.height) * zoom, w = img.width * s, h = img.height * s;
+    const x = (OUT - w) / 2 * (1 + px), y = (OUT - h) / 2 * (1 + py); // 左(-1)で画像の左端、右(1)で右端、上下も同じ
+    cv.width = cv.height = size; const k = size / OUT, c = cv.getContext("2d");
+    c.fillStyle = "#f1e6d3"; c.fillRect(0, 0, size, size);
+    c.drawImage(img, x * k, y * k, w * k, h * k);
+  };
+  askForm("写真の大きさ・位置", [
+    { name: "zoom", label: "大きさ(拡大)", type: "range", value: 1 },
+    { name: "px", label: "左右の位置", type: "range", value: 0 },
+    { name: "py", label: "上下の位置", type: "range", value: 0 }
+  ], v => {
+    const cv = document.createElement("canvas");
+    draw(cv, OUT, Number(v.zoom), Number(v.px), Number(v.py));
+    saveSettings(Object.assign({}, state.settings, { photo: cv.toDataURL("image/jpeg", 0.8) }));
+    toast("写真を入れました");
+  });
+  const box = $("dlg2Fields"), ins = box.querySelectorAll("input[type=range]");
+  const cfg = [[1, 3, 0.01], [-1, 1, 0.01], [-1, 1, 0.01]];
+  ins.forEach((r, i) => { r.min = cfg[i][0]; r.max = cfg[i][1]; r.step = cfg[i][2]; r.style.minHeight = "32px"; r.style.padding = "0"; r.style.border = "0"; });
+  const pv = document.createElement("canvas"); pv.className = "photo-preview";
+  box.insertBefore(pv, box.firstChild);
+  const upd = () => draw(pv, 200, Number(ins[0].value), Number(ins[1].value), Number(ins[2].value));
+  ins.forEach(r => r.addEventListener("input", upd)); upd();
 }
 function askCatInfo() {
   const c = state.cat;
@@ -1409,6 +1434,7 @@ function applyPresets() {
     else { const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g; e.kcalBag = p.kcalBag; }
     ["kcalUse", "price", "usual"].forEach(k => { if (f[k]) e[k] = f[k]; });
     if (f.shop) e.shop = f.shop;
+    if (f.bought) e.bought = f.bought;
     Object.assign(e, f.n || {}, p.n);
     e.ingredients = p.ingredients; e.analysis = p.analysis;
     addEvent(e);
