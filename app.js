@@ -281,7 +281,7 @@ function allEntries() {
   const all = [];
   state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), raw: l.raw }));
   state.dryFeeds.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: f && f.type === "wet" ? "wet" : "dry", name: f ? f.name : "", amt: trim(x.g) + "g" + (x.m === "e" ? "(目分量)" : ""), raw: x.raw }); });
-  state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "個", raw: x.raw }); });
+  state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "回", raw: x.raw }); });
   return all.sort((a, b) => a.t - b.t);
 }
 function renderLast(now) {
@@ -378,7 +378,7 @@ function undoTreat() {
   const f = state.foodMap[last.f];
   events = events.filter(e => e !== last.raw); refresh();
   store.remove(last.raw);
-  toast((f ? f.name + " " : "") + last.n + "個 の記録を取り消しました");
+  toast((f ? f.name + " " : "") + last.n + "回 の記録を取り消しました");
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
 function editLastTime(entry) {
@@ -788,7 +788,7 @@ function askFood(f) {
 }
 function askFoodFields(type, f) {
   const fields = [{ name: "name", label: "商品名", type: "text", value: f ? f.name : "", required: true }];
-  if (type === "treat") fields.push({ name: "kcalUse", label: "1個または1回あたりのカロリー(kcal)", help: "袋の裏を見て入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalUse || "" });
+  if (type === "treat") fields.push({ name: "kcalUse", label: "1回あたりのカロリー(kcal)", help: "袋の裏を見て入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalUse || "" });
   else {
     fields.push({ name: "gPerBag", label: "1袋のg数", type: "number", step: "any", value: f && f.gPerBag || "", required: isG(type) });
     fields.push({ name: "kcalBag", label: "1袋あたりのカロリー(kcal)", help: "公式サイトの「1袋あたり」のカロリーを入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalBag || "" });
