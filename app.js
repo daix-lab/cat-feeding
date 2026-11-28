@@ -238,11 +238,20 @@ function render() {
 }
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
 
+// 食べたものの全記録(パテ・ドライ・ウエット・おやつ)を時刻順に。raw は元のできごと
+function allEntries() {
+  const all = [];
+  state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), raw: l.raw }));
+  state.dryFeeds.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: f && f.type === "wet" ? "wet" : "dry", name: f ? f.name : "", amt: trim(x.g) + "g" + (x.m === "e" ? "(目分量)" : ""), raw: x.raw }); });
+  state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "個", raw: x.raw }); });
+  return all.sort((a, b) => a.t - b.t);
+}
 function renderLast(now) {
-  $("lastChips").hidden = !state.logs.length;
-  $("lastDay").hidden = !state.logs.length;
-  if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; return; }
-  const last = state.logs[state.logs.length - 1];
+  const all = allEntries();
+  $("lastChips").hidden = !all.length;
+  $("lastDay").hidden = !all.length;
+  if (!all.length) { $("lastTime").textContent = "前回 まだ記録がありません"; return; }
+  const last = all[all.length - 1];
   const min = Math.floor((now - last.t) / 60000);
   let ago;
   if (min < 1) ago = "たった今";
@@ -252,13 +261,8 @@ function renderLast(now) {
   $("lastTime").textContent = "前回 " + ago;
   const d = new Date(last.t);
   $("btnEditTime").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " ✎";
-  $("lastAmt").textContent = fmtBag(last.u);
-  // 1日の履歴(パテ・ドライ・ウエット・おやつ。いちばん新しい記録の日ぶん。前回=パテの最後は太字)
-  const all = [];
-  state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), last: l === last }));
-  state.dryFeeds.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: f && f.type === "wet" ? "wet" : "dry", name: f ? f.name : "", amt: trim(x.g) + "g" + (x.m === "e" ? "(目分量)" : "") }); });
-  state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "個" }); });
-  all.sort((a, b) => a.t - b.t);
+  $("lastAmt").textContent = (last.kind === "pate" ? "" : (last.name ? last.name + " " : "")) + last.amt;
+  // 1日の履歴(パテ・ドライ・ウエット・おやつ。いちばん新しい記録の日ぶん。前回=いちばん新しい記録は太字)
   const key = dayKey(all[all.length - 1].t), day = all.filter(x => dayKey(x.t) === key);
   const KIND = { pate: "パテ", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
   const box = $("lastDay"); box.innerHTML = "";
@@ -267,7 +271,7 @@ function renderLast(now) {
   box.appendChild(head);
   day.forEach(x => {
     const dt = new Date(x.t), row = document.createElement("div");
-    row.className = "lastday-row" + (x.last ? " is-last" : "");
+    row.className = "lastday-row" + (x === last ? " is-last" : "");
     const tm = document.createElement("span"); tm.className = "ld-time"; tm.textContent = dt.getHours() + ":" + pad(dt.getMinutes());
     const kd = document.createElement("span"); kd.className = "ld-kind ld-" + x.kind; kd.textContent = KIND[x.kind];
     const nm = document.createElement("span"); nm.className = "ld-name"; nm.textContent = x.name;
@@ -324,18 +328,19 @@ function record(u) {
   toast(fmtBag(u) + " 記録しました" + (used > dayLimit(today) ? "(上限を超えました)" : ""));
 }
 function undo() {
-  if (!state.logs.length) { toast("取り消せる記録がありません"); return; }
-  const last = state.logs[state.logs.length - 1];
+  const all = allEntries();
+  if (!all.length) { toast("取り消せる記録がありません"); return; }
+  const last = all[all.length - 1];
   events = events.filter(e => e !== last.raw); refresh();
   store.remove(last.raw);
-  toast(fmtBag(last.u) + " の記録を取り消しました");
+  toast((last.name ? last.name + " " : "") + last.amt + " の記録を取り消しました");
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
 function editLastTime() {
-  if (!state.logs.length) return;
-  const last = state.logs[state.logs.length - 1];
+  const all = allEntries(); if (!all.length) return;
+  const last = all[all.length - 1];
   const d = new Date(last.t);
-  askTime("前回の時刻を直す", fmtBag(last.u) + " をあげた時刻", pad(d.getHours()) + ":" + pad(d.getMinutes()), v => {
+  askTime("前回の時刻を直す", (last.name ? last.name + " " : "") + last.amt + " をあげた時刻", pad(d.getHours()) + ":" + pad(d.getMinutes()), v => {
     const [h, m] = v.split(":").map(Number);
     const n = new Date(last.t); n.setHours(h, m, 0, 0);
     if (n.getTime() > Date.now()) n.setDate(n.getDate() - 1);
