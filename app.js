@@ -3,7 +3,7 @@
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウエットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
-   (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s}
+   (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
    cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
    fd には成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る */
@@ -15,6 +15,7 @@ const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしる�
 const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4 }; // price は仮の値
 
 let events = [];
+let serverEvents = []; // 最後に保存先(または端末)から受け取った記録
 let rawSettingsCache = null;
 let state = derive([], null);
 let store = null;
@@ -361,9 +362,9 @@ function askBuy(bags) {
 function saveSettings(s) { rawSettingsCache = s; refresh(); store.saveSettings(s); }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms) {
   const t = $("toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
 }
 
 // 数字を入れる小さな画面
@@ -854,7 +855,7 @@ function ageText(birth) {
 const meanOf = a => a.reduce((s, x) => s + x, 0) / a.length;
 // 体重の測定1回分(抱っこ−人だけ の平均)
 function weightFromRows(rows) {
-  const diffs = rows.map(r => r[0] - r[1]);
+  const diffs = rows.map(r => r.a - r.b);
   return { diffs, w: meanOf(diffs) };
 }
 // 時刻 T の「その前1週間の平均」
@@ -1046,7 +1047,7 @@ function askWeight() {
       if (a === null && m === null) continue;
       if (a === null || m === null) { toast("測定" + i + "は、抱っこと人だけの両方を入れてください"); return; }
       if (!(a > m)) { toast("測定" + i + ":抱っこした体重は、人だけの体重より重くしてください"); return; }
-      rows.push([a, m]);
+      rows.push({ a, b: m });
     }
     if (!rows.length) { toast("体重を入れてください"); return; }
     const r = weightFromRows(rows), w = Math.round(r.w * 1000) / 1000;
@@ -1562,8 +1563,10 @@ async function init() {
 
   showView();
   store = await createStore(
-    (list, s) => { events = list; rawSettingsCache = s; refresh(); if (!$("settingsView").hidden) fillSettings(); },
-    st => { status = st; render(); }
+    (list, s) => { serverEvents = list; events = list; rawSettingsCache = s; refresh(); if (!$("settingsView").hidden) fillSettings(); },
+    st => { status = st; render(); },
+    // 保存に失敗したとき:画面に出ていた分を、保存されている記録に戻して、はっきり知らせる(黙って消えないように)
+    msg => { events = serverEvents.slice(); refresh(); toast(msg + "。入力した内容は保存されていません", 6000); }
   );
   setInterval(render, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });

@@ -10,18 +10,18 @@ const monthOf = t => { const d = new Date(t); return d.getFullYear() + "-" + pad
 // Firestore は undefined を入れられないので取り除く
 const clean = o => JSON.parse(JSON.stringify(o));
 
-export async function createStore(onChange, onStatus) {
+export async function createStore(onChange, onStatus, onError) {
   const cfg = window.FIREBASE_CONFIG;
-  if (cfg && cfg.apiKey) return fireStore(cfg, onChange, onStatus);
-  return localStore(onChange, onStatus);
+  if (cfg && cfg.apiKey) return fireStore(cfg, onChange, onStatus, onError);
+  return localStore(onChange, onStatus, onError);
 }
 
 /* ---------- このスマホの中だけ ---------- */
-function localStore(onChange, onStatus) {
+function localStore(onChange, onStatus, onError) {
   let data = { events: [], settings: null };
   try { const raw = localStorage.getItem(LKEY); if (raw) data = Object.assign(data, JSON.parse(raw)); } catch (e) { /* 初期値 */ }
   const save = () => {
-    try { localStorage.setItem(LKEY, JSON.stringify(data)); } catch (e) { onStatus({ state: "error", msg: "保存できませんでした" }); }
+    try { localStorage.setItem(LKEY, JSON.stringify(data)); } catch (e) { if (onError) onError("保存できませんでした"); else onStatus({ state: "error", msg: "保存できませんでした" }); }
     onChange(data.events.slice(), data.settings);
   };
   setTimeout(() => { onStatus({ state: "ready", mode: "local" }); onChange(data.events.slice(), data.settings); }, 0);
@@ -36,7 +36,7 @@ function localStore(onChange, onStatus) {
 }
 
 /* ---------- Firebase(2人で共有) ---------- */
-async function fireStore(cfg, onChange, onStatus) {
+async function fireStore(cfg, onChange, onStatus, onError) {
   onStatus({ state: "loading" });
   let A, Au, F;
   try {
@@ -80,12 +80,18 @@ async function fireStore(cfg, onChange, onStatus) {
     }, denied));
   });
 
-  const fail = err => onStatus({ state: "error", msg: "保存できませんでした(" + (err && err.code || "不明") + ")" });
+  // 保存に失敗したとき。Firestore は、入れられない形(配列の中の配列など)だと、保存の命令を出した時点で例外を投げる。
+  // 例外もここで受けて、必ず知らせる(知らせないと、画面に出ていた記録が黙って消えて見える)
+  const fail = err => {
+    const msg = "保存できませんでした(" + (err && (err.code || (err.message || "").slice(0, 60)) || "不明") + ")";
+    if (onError) onError(msg); else onStatus({ state: "error", msg });
+  };
+  const safe = fn => { try { const r = fn(); if (r && r.catch) r.catch(fail); } catch (err) { fail(err); } };
   return {
     mode: "fire",
-    add(e) { F.setDoc(F.doc(months, monthOf(e.t)), { ev: F.arrayUnion(clean(e)) }, { merge: true }).catch(fail); },
-    remove(e) { F.updateDoc(F.doc(months, monthOf(e.t)), { ev: F.arrayRemove(e) }).catch(fail); },
-    saveSettings(s) { F.setDoc(settingsRef, clean(s)).catch(fail); },
+    add(e) { safe(() => F.setDoc(F.doc(months, monthOf(e.t)), { ev: F.arrayUnion(clean(e)) }, { merge: true })); },
+    remove(e) { safe(() => F.updateDoc(F.doc(months, monthOf(e.t)), { ev: F.arrayRemove(e) })); },
+    saveSettings(s) { safe(() => F.setDoc(settingsRef, clean(s))); },
     async replaceAll(list, s) {
       const old = await F.getDocs(months);
       const batch = F.writeBatch(db);
