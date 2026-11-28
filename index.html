@@ -30,6 +30,8 @@
 
 <main id="mainView" hidden>
 
+<div id="tab-today" class="tab">
+
   <section class="card" id="todayCard">
     <div class="card-title">今日の量</div>
     <div class="today-row">
@@ -38,6 +40,8 @@
     </div>
     <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
     <div id="todayLimit" class="limit-note"></div>
+    <div id="kcalLine" class="kcal-line"></div>
+    <div id="kcalNote" class="kcal-note"></div>
     <label class="switch-row">
       <span>ご褒美の日<small id="rewardNote"></small></span>
       <input type="checkbox" id="reward" class="switch">
@@ -77,6 +81,16 @@
   </section>
 
   <section class="card">
+    <div class="card-title">ドライ</div>
+    <div id="dryList"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">おやつ（1回押すだけ）</div>
+    <div id="treatList" class="treat-grid"></div>
+  </section>
+
+  <section class="card">
     <div class="card-title">日ごとの量（直近14日）</div>
     <div id="chart" class="chart"></div>
     <div class="legend"><span class="dot ok"></span>上限以内 <span class="dot ng"></span>上限超え <span class="dash"></span>普段の上限</div>
@@ -86,6 +100,29 @@
       <div><span id="statCost">—</span><small id="statCostUnit"></small><em id="statCostLabel">今月のコスト</em></div>
     </div>
   </section>
+
+</div><!-- /tab-today -->
+
+<div id="tab-cat" class="tab" hidden>
+  <section class="card"><div class="card-title">猫</div><p class="note">体重・病院・予防の記録は、次の段階で追加します。</p></section>
+</div>
+
+<div id="tab-food" class="tab" hidden>
+  <div id="foodList"></div>
+  <button id="btnAddFood" class="outline" type="button">＋ フードを登録する</button>
+</div>
+
+<div id="tab-hist" class="tab" hidden>
+  <section class="card">
+    <div class="card-title">日ごとのカロリー（直近14日）</div>
+    <div id="kcalTable" class="ktable"></div>
+    <p class="note">「仮」はカロリー未入力のフードを含む日、「推定」は目分量を含む日です。</p>
+  </section>
+  <section class="card">
+    <div class="card-title">最近の記録（新しい順）</div>
+    <div id="evList" class="evlist"></div>
+  </section>
+</div>
 
 </main>
 
@@ -103,6 +140,12 @@
     </label>
     <label class="field">1日の区切り時間（○時）
       <select id="setCutoff"></select>
+    </label>
+    <label class="field">ドライの在庫アラートを出す日数（日）
+      <input id="setDryAlert" type="number" inputmode="numeric" step="1" min="1">
+    </label>
+    <label class="field">ドライの使用量を平均する日数（日）<small>直近の実際の使用量の平均から「あと○日分」を計算します</small>
+      <input id="setAvgDays" type="number" inputmode="numeric" step="1" min="1">
     </label>
     <label class="field">いつもの1袋の値段（円）<small>買ったときに入れた値段に自動で更新されます。値段がわからない袋の計算に使います</small>
       <input id="setPrice" type="number" inputmode="decimal" step="0.01" min="0">
@@ -133,6 +176,13 @@
   <button id="btnBack" class="back" type="button">← 戻る</button>
 </section>
 
+<nav id="nav" class="nav" hidden>
+  <button type="button" data-tab="today" class="on">今日</button>
+  <button type="button" data-tab="cat">猫</button>
+  <button type="button" data-tab="food">フード</button>
+  <button type="button" data-tab="hist">履歴</button>
+</nav>
+
 <dialog id="dlg">
   <form method="dialog" id="dlgForm">
     <div id="dlgTitle" class="dlg-title"></div>
@@ -141,6 +191,18 @@
       <button value="cancel" class="outline" type="button" id="dlgCancel">やめる</button>
       <button value="ok" class="primary" type="submit">決定</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="dlg2">
+  <form method="dialog" id="dlg2Form">
+    <div id="dlg2Title" class="dlg-title"></div>
+    <div id="dlg2Fields"></div>
+    <div class="dlg-btns">
+      <button value="cancel" class="outline" type="button" id="dlg2Cancel">やめる</button>
+      <button value="ok" class="primary" type="submit">決定</button>
+    </div>
+    <button id="dlg2Del" class="outline danger" type="button" hidden>この項目を削除</button>
   </form>
 </dialog>
 

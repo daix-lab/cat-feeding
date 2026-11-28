@@ -132,3 +132,54 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chip-time { background: #fff3dc; border: 2px solid #f59e0b; }
 .chip-time:active { background: #fde7b8; }
 #stockNote { white-space: nowrap; font-size: min(13px, 3.1vw); }
+
+/* ---- タブ・フード・ドライ・おやつ・履歴(2026-11-28 追加) ---- */
+body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.alert { white-space: pre-line; }
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid #e2cfb2; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 8px rgba(90,60,20,.12); }
+.nav button { min-height: 56px; border: 0; background: transparent; font-size: 16px; font-weight: 700; color: #8a6a42; }
+.nav button.on { color: #c27803; box-shadow: inset 0 3px 0 #f59e0b; background: #fff7ea; }
+.tab { max-width: 100%; }
+.kcal-line { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e8d9bf; font-size: 16px; font-weight: 800; }
+.kcal-note { font-size: 12px; color: #8a6a42; white-space: pre-line; margin-top: 2px; }
+.kcal-note:empty { display: none; }
+small { font-size: .75em; }
+.outline.small { min-height: 44px; font-size: 15px; margin-top: 8px; }
+.outline.danger { border-color: #d92d20; color: #d92d20; }
+.dry-item { padding: 12px 0; border-top: 1px dashed #e8d9bf; }
+.dry-item:first-child { border-top: 0; padding-top: 0; }
+.dry-name { font-size: 18px; font-weight: 800; }
+.dry-stock { font-size: 13px; color: #6b5338; margin: 2px 0 8px; }
+.dry-stock.warn { color: #c4231a; font-weight: 700; }
+.dry-usual { width: 100%; min-height: 64px; border: 0; border-radius: 16px; background: #3f8f5a; color: #fff; font-size: 22px; font-weight: 800; box-shadow: 0 4px 0 #2c6a41; }
+.dry-usual small { font-size: 13px; }
+.dry-usual:disabled { background: #cdbfa8; box-shadow: none; }
+.dry-usual:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #2c6a41; }
+.dry-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 10px; }
+.dry-row input, #dlg2 input, #dlg2 select, #dlg2 textarea { width: 100%; min-height: 48px; font-size: 18px; padding: 6px 12px; border: 2px solid #d9c7a8; border-radius: 12px; background: #fff; color: #3b2a1a; font-family: inherit; }
+.dry-go { min-height: 48px; border: 0; border-radius: 12px; background: #f59e0b; color: #fff; font-size: 16px; font-weight: 800; padding: 0 14px; }
+.dry-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.treat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.treat { min-height: 76px; border: 0; border-radius: 16px; background: #f59e0b; color: #fff; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; box-shadow: 0 4px 0 #c27803; }
+.treat:active { transform: translateY(3px); box-shadow: 0 1px 0 #c27803; }
+.treat-name { font-size: 17px; }
+.treat small { font-size: 12px; font-weight: 700; }
+.food-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.food-name { font-size: 18px; font-weight: 800; }
+.chip-type { font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 10px; background: #f1e6d3; color: #5a4630; flex: none; }
+.t-dry { background: #dff0e5; color: #1f6b3a; } .t-treat { background: #fde7b8; color: #8a5200; }
+.food-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #eadcc4; font-size: 15px; }
+.food-lab { color: #8a6a42; }
+.food-val { font-weight: 700; text-align: right; }
+.tag-kari { display: inline-block; font-size: 12px; font-weight: 800; background: #fde7b8; color: #8a5200; border-radius: 8px; padding: 0 6px; }
+.warn-note { color: #b26a00; }
+.ktable .krow { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr; gap: 4px; padding: 5px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; text-align: right; }
+.ktable .krow span:first-child { text-align: left; }
+.ktable .khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
+.ktot { font-weight: 800; }
+.evrow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; }
+.evtime { color: #8a6a42; font-size: 12px; white-space: nowrap; }
+.evdel { min-height: 36px; border: 1px solid #d9c7a8; background: #fff; border-radius: 10px; color: #8a6a42; font-size: 13px; padding: 0 10px; }
+#dlg2 { max-height: 90vh; overflow-y: auto; }
+#dlg2 .dlg-btns { margin-top: 18px; }
+#dlg2 .outline.danger { margin-top: 12px; }
