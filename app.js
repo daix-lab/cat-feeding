@@ -5,7 +5,8 @@
    db=ドライを買った{f,g,p,shop}(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
-   cp には持病・薬・アレルギーのメモ{disease,meds,allergy}も入る */
+   cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
+   fd には成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る */
 import { createStore } from "./store.js";
 
 const U = 12;
@@ -95,6 +96,8 @@ function derive(list, rawSettings) {
     if (d.del) continue;
     const f = { fid: id, name: d.name || "(名前なし)", type: d.type, gPerBag: num(d.gPerBag), kcalBag: num(d.kcalBag) || (num(d.kcal100) && num(d.gPerBag) ? num(d.kcal100) * num(d.gPerBag) / 100 : null), kcalUse: num(d.kcalUse),
       price: num(d.price), shop: d.shop || "", usual: num(d.usual), ingredients: d.ingredients || "", analysis: d.analysis || "" };
+    f.n = {};
+    ["np", "nf", "nca", "nph", "nna", "nmg", "ntau"].forEach(k => { const x = num(d[k]); if (x !== null) f.n[k] = x; });
     foodMap[id] = f; foods.push(f);
   }
   return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds, cat, weights, bcs,
@@ -470,7 +473,7 @@ function alertLines() {
     const i = dryInfo(f, Date.now());
     if (i.alert) L.push(f.name + "の在庫が残り約" + Math.ceil(i.days) + "日分です(推定)。買い足してください");
   }
-  return L.concat(prevAlertLines());
+  return L.concat(prevAlertLines(), allergyAlertLines());
 }
 function renderAlerts() {
   const L = alertLines(), al = $("alert");
@@ -643,8 +646,10 @@ function renderFoods() {
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab !== "1袋の値段" && lab !== "1袋") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
-    if (f.ingredients || f.analysis) {
+    const nl2 = NUTR.filter(n => f.n && f.n[n.k] != null).map(n => n.name + " " + f.n[n.k] + "%");
+    if (f.ingredients || f.analysis || nl2.length) {
       const dt = h("details", "food-detail"); dt.appendChild(h("summary", null, "原材料・成分"));
+      if (nl2.length) { dt.appendChild(h("div", "memo-lab", "成分の数字(100gあたり)")); dt.appendChild(h("div", "memo-val", nl2.join("、"))); }
       if (f.ingredients) { dt.appendChild(h("div", "memo-lab", "原材料")); dt.appendChild(h("div", "memo-val", f.ingredients)); }
       if (f.analysis) { dt.appendChild(h("div", "memo-lab", "成分")); dt.appendChild(h("div", "memo-val", f.analysis)); }
       c.appendChild(dt);
@@ -673,6 +678,10 @@ function askFoodFields(type, f) {
     fields.push({ name: "gPerBag", label: "1袋のg数", type: "number", step: "any", value: f && f.gPerBag || "", required: isG(type) });
     fields.push({ name: "kcalBag", label: "1袋あたりのカロリー(kcal)", help: "公式サイトの「1袋あたり」のカロリーを入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalBag || "" });
   }
+  if (type !== "treat") {
+    fields.push({ name: "_sec", label: "", type: "note", help: "成分の数字(100gあたり・%)。公式サイトの成分表を見て入れます。空でもかまいません(「栄養のチェック」で、その成分は判定されません)。袋の「成分」は最低保証値や最大値のことが多く、実際の値とはずれます。" });
+    NUTR.forEach(n => fields.push({ name: n.k, label: n.name + "(%)", type: "number", step: "any", value: f && f.n && f.n[n.k] != null ? f.n[n.k] : "" }));
+  }
   fields.push({ name: "price", label: "1袋の値段(円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
   if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
@@ -684,6 +693,7 @@ function askFoodFields(type, f) {
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     if (v.ingredients && v.ingredients.trim()) e.ingredients = v.ingredients.trim();
     if (v.analysis && v.analysis.trim()) e.analysis = v.analysis.trim();
+    if (type !== "treat") NUTR.forEach(n => { if (v[n.k] > 0) e[n.k] = Math.round(v[n.k] * 1000) / 1000; });
     if (type === "pate") { delete e.price; if (v.price > 0) saveSettings(Object.assign({}, state.settings, { price: Math.round(v.price * 100) / 100 })); }
     addEvent(e); toast("登録しました");
   }, f && f.type !== "pate" ? { onDelete: () => {
@@ -751,6 +761,7 @@ function askForm(title, fields, onOk, opts) {
   fields.forEach(f => {
     const lab = h("label", "field"); lab.appendChild(document.createTextNode(f.label));
     if (f.help) lab.appendChild(h("small", null, f.help));
+    if (f.type === "note") { box.appendChild(h("p", "note", f.help)); return; }
     let inp;
     if (f.type === "select") { inp = document.createElement("select"); f.options.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; inp.appendChild(o); }); }
     else if (f.type === "textarea") { inp = document.createElement("textarea"); inp.rows = 3; }
@@ -937,6 +948,8 @@ function renderCat() {
   b = h("button", "outline small", "＋ 体型を記録"); b.type = "button"; b.addEventListener("click", askBcs); c.appendChild(b);
   box.appendChild(c);
   miniList(c, ["bc"], 5);
+  renderNutri(box);
+  renderIngCheck(box);
   renderCare(box);
 }
 // 最近の記録を数件(削除つき)
@@ -1089,7 +1102,7 @@ function renderCare(box) {
   box.appendChild(c);
   // 持病・薬・アレルギー
   c = h("section", "card"); c.appendChild(h("div", "card-title", "持病・薬・アレルギーのメモ(任意)"));
-  [["持病", state.cat.disease], ["飲んでいる薬", state.cat.meds], ["アレルギー", state.cat.allergy]].forEach(([l, v]) => {
+  [["持病", state.cat.disease], ["飲んでいる薬", state.cat.meds], ["アレルギー", state.cat.allergy], ["気になる原材料", state.cat.watch]].forEach(([l, v]) => {
     c.appendChild(h("div", "memo-lab", l)); c.appendChild(h("div", "memo-val", v || "未入力"));
   });
   b = h("button", "outline small", "メモを編集"); b.type = "button"; b.addEventListener("click", askMemo); c.appendChild(b);
@@ -1127,8 +1140,9 @@ function askMemo() {
   askForm("持病・薬・アレルギーのメモ", [
     { name: "disease", label: "持病", type: "textarea", value: c.disease || "" },
     { name: "meds", label: "飲んでいる薬", type: "textarea", value: c.meds || "" },
-    { name: "allergy", label: "アレルギー", type: "textarea", value: c.allergy || "" }
-  ], v => { addEvent({ id: newId(), k: "cp", t: Date.now(), disease: v.disease.trim(), meds: v.meds.trim(), allergy: v.allergy.trim() }); toast("メモを保存しました"); });
+    { name: "allergy", label: "アレルギー", help: "原材料のチェックに使います。複数は「、」で区切ってください(例:鶏、魚)", type: "textarea", value: c.allergy || "" },
+    { name: "watch", label: "気になる原材料(任意)", help: "避けたい・気をつけたい原材料。「、」で区切ってください(例:着色料、保存料)", type: "textarea", value: c.watch || "" }
+  ], v => { addEvent({ id: newId(), k: "cp", t: Date.now(), disease: v.disease.trim(), meds: v.meds.trim(), allergy: v.allergy.trim(), watch: v.watch.trim() }); toast("メモを保存しました"); });
 }
 
 /* ---------- 係数の提案(年齢・去勢・体型)と、実績からの逆算 ---------- */
@@ -1206,6 +1220,151 @@ function renderCoefBoxes(c) {
   else mk("実績からの逆算(推定)", ["逆算した係数 " + d.value + " / いま " + s.coef,
     "直近" + d.N + "日(うち記録のある" + d.cnt + "日)の平均 " + r0(d.avg) + "kcal/日、体重 " + fmtKg(d.w0) + " → " + fmtKg(d.w1) + (d.unknownDays ? "。カロリー未入力の" + d.unknownDays + "日は除きました" : "") + "。食べたものを全部記録していないと、低く出ます。体重1kgの増減は約" + KCAL_PER_KG + "kcalで換算しています(推定)"], "この値にする(" + d.value + ")", d.value);
   if (s.kcalVet > 0) c.appendChild(h("p", "note", "いまは獣医さんの値を使っているため、係数は目安カロリーに使われていません。"));
+}
+
+/* ---------- 栄養のチェック(A)と原材料のチェック(B) ---------- */
+/* A の基準:FEDIAF「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」2025年9月版
+   (https://europeanpetfood.org/wp-content/uploads/2025/09/FEDIAF-Nutritional-Guidelines_2025-ONLINE.pdf)
+   の表 III-4b「Recommended nutrient levels for complete cat food / Unit per 1000 kcal of metabolisable energy (ME)」(18〜19ページ)の成猫の列。
+   min100=「100 kcal/kg^0.67 を基にした最低の推奨量」(ふつうの活動量)/ min75=「75 kcal/kg^0.67 を基にした最低の推奨量」(あまり動かない猫向けの高め)/ max=最大(表にあるものだけ)。
+   単位は g/1000kcal。タウリンはドライとウエット(缶詰)で基準が違う。 */
+const NUTR = [
+  { k: "np", name: "粗たんぱく質", min100: 62.5, min75: 83.3, max: null },
+  { k: "nf", name: "粗脂肪", min100: 22.5, min75: 22.5, max: null },
+  { k: "nca", name: "カルシウム", min100: 1.00, min75: 1.33, max: 2.50 },
+  { k: "nph", name: "リン", min100: 0.64, min75: 0.85, max: 2.10 },
+  { k: "nna", name: "ナトリウム", min100: 0.19, min75: 0.25, max: null },
+  { k: "nmg", name: "マグネシウム", min100: 0.10, min75: 0.13, max: null },
+  { k: "ntau", name: "タウリン", dry: [0.25, 0.33], wet: [0.50, 0.67], max: null }
+];
+const NA_SAFE = 3.75;   // 表の注 e:健康な猫で安全とされる上限の目安(g/1000kcal)
+const P_CAUTION = 1.5;  // 表の注 f:無機のリン化合物が 1.5g/1000kcal 以上だと腎臓の指標に影響することがある
+const CAP_RATIO = 2;    // Ca/P 比:表では成猫は 1/1 以上、2/1 まで(N)
+const NUTRI_DAYS = 7, NUTRI_MIN_DAYS = 3;
+
+// ある日に食べたもの(パテ・ドライ・ウエット・おやつ)。g と kcal は、わかるときだけ入る
+function intakeOfDay(key) {
+  const items = [];
+  const pu = state.logs.filter(l => dayKey(l.t) === key).reduce((a, l) => a + l.u, 0), pf = state.foodMap.pate;
+  if (pu > 0 && pf) items.push({ f: pf, g: pf.gPerBag ? pu / U * pf.gPerBag : null, kcal: pf.kcalBag ? pu / U * pf.kcalBag : null });
+  for (const d of state.dryFeeds) {
+    if (dayKey(d.t) !== key) continue;
+    const f = state.foodMap[d.f]; if (!f) continue;
+    items.push({ f, g: d.g, kcal: f.kcalBag && f.gPerBag ? d.g * f.kcalBag / f.gPerBag : null });
+  }
+  for (const x of state.treats) {
+    if (dayKey(x.t) !== key) continue;
+    const f = state.foodMap[x.f]; if (!f) continue;
+    items.push({ f, g: null, kcal: f.kcalUse ? x.n * f.kcalUse : null, treat: true });
+  }
+  return items;
+}
+function nutrientReport() {
+  const today = dayKey(Date.now());
+  let days = 0, total = 0, treatK = 0, dryK = 0, wetK = 0;
+  const acc = {}; NUTR.forEach(n => { acc[n.k] = { g: 0, cov: 0, miss: new Set() }; });
+  for (let i = 1; i <= NUTRI_DAYS; i++) {
+    const key = shiftKey(today, -i), c = kcalOfDay(key);
+    if (c.unknown || !(c.total > 0)) continue;
+    days++;
+    for (const it of intakeOfDay(key)) {
+      if (it.kcal == null) continue;
+      if (it.treat) { treatK += it.kcal; continue; }
+      total += it.kcal;
+      if (it.f.type === "dry") dryK += it.kcal; else wetK += it.kcal;
+      for (const n of NUTR) {
+        const pct = it.f.n && it.f.n[n.k];
+        if (pct != null && it.g != null) { acc[n.k].g += it.g * pct / 100; acc[n.k].cov += it.kcal; } else acc[n.k].miss.add(it.f.name);
+      }
+    }
+  }
+  if (days < NUTRI_MIN_DAYS || !(total > 0)) return { ok: false, days };
+  const share = dryK / (dryK + wetK || 1);
+  const rows = NUTR.map(n => {
+    const a = acc[n.k];
+    const lo100 = n.dry ? share * n.dry[0] + (1 - share) * n.wet[0] : n.min100, lo75 = n.dry ? share * n.dry[1] + (1 - share) * n.wet[1] : n.min75;
+    if (a.cov / total < 0.95) return { n, ok: false, miss: [...a.miss] };
+    const per1000 = a.g / total * 1000, perDay = a.g / days;
+    let st = "ok";
+    if (per1000 < lo100) st = "low"; else if (per1000 < lo75) st = "low2"; else if (n.max && per1000 > n.max) st = "high";
+    return { n, ok: true, per1000, perDay, lo100, lo75, st, g: a.g };
+  });
+  const ca = rows.find(r => r.n.k === "nca"), ph = rows.find(r => r.n.k === "nph");
+  return { ok: true, days, rows, treatShare: treatK / (total + treatK), ratio: ca.ok && ph.ok && ph.g > 0 ? ca.g / ph.g : null, ph, na: rows.find(r => r.n.k === "nna") };
+}
+const ST_LABEL = { ok: "範囲内", low: "不足ぎみ", low2: "やや少ない", high: "多い" };
+function renderNutri(box) {
+  const c = h("section", "card"); c.appendChild(h("div", "card-title", "栄養のチェック(推定)"));
+  const r = nutrientReport();
+  if (!r.ok) {
+    c.appendChild(h("p", "note", "直近" + NUTRI_DAYS + "日のごはんの記録が" + NUTRI_MIN_DAYS + "日ぶん以上(カロリーが入った日)たまると、ここに出ます。今は " + r.days + "日ぶんです(今日の分は含みません)。"));
+  } else {
+    c.appendChild(h("p", "note", "直近" + r.days + "日の平均です(今日の分は含みません)。フードの「成分の数字」と、食べた量から計算した推定です。"));
+    r.rows.forEach(x => {
+      const row = h("div", "nutri-row");
+      const head = h("div", "nutri-head"); head.appendChild(h("span", "nutri-name", x.n.name));
+      if (x.ok) head.appendChild(h("span", "nutri-chip s-" + x.st, ST_LABEL[x.st])); else head.appendChild(h("span", "nutri-chip s-none", "判定できません"));
+      row.appendChild(head);
+      if (x.ok) {
+        const base = "1日 約" + (x.perDay >= 1 ? fmtG(Math.round(x.perDay * 10) / 10) : (Math.round(x.perDay * 100) / 100)) + "g / 1000kcalあたり " + (Math.round(x.per1000 * 100) / 100) + "g";
+        const std = "基準(最低) " + (Math.round(x.lo100 * 100) / 100) + "g" + (x.lo75 !== x.lo100 ? "(あまり動かない猫なら " + (Math.round(x.lo75 * 100) / 100) + "g)" : "") + (x.n.max ? " / 最大 " + x.n.max + "g" : "");
+        row.appendChild(h("div", "nutri-line", base)); row.appendChild(h("div", "nutri-line sub", std));
+      } else row.appendChild(h("div", "nutri-line sub", "成分の数字が未入力のフード:" + (x.miss.length ? x.miss.join("、") : "(1袋のg数・1袋あたりのカロリーなど)")));
+      c.appendChild(row);
+    });
+    const notes = [];
+    if (r.ratio !== null) notes.push("カルシウムとリンの比(Ca/P): " + (Math.round(r.ratio * 100) / 100) + "(基準は1以上" + CAP_RATIO + "以下)" + (r.ratio < 1 || r.ratio > CAP_RATIO ? " ← 範囲外です" : ""));
+    if (r.ph && r.ph.ok && r.ph.per1000 >= P_CAUTION) notes.push("リンが1000kcalあたり" + P_CAUTION + "g以上です。リンの化合物の種類によっては、猫の腎臓の指標に影響することがある、と FEDIAF は注意しています。");
+    if (r.na && r.na.ok && r.na.per1000 > NA_SAFE) notes.push("ナトリウムが、健康な猫で安全とされる目安(1000kcalあたり" + NA_SAFE + "g)を超えています。");
+    if (r.treatShare > 0.005) notes.push("おやつ(カロリーの約" + Math.round(r.treatShare * 100) + "%)は、成分の数字がないため、ここには含めていません。");
+    if (notes.length) c.appendChild(h("p", "note", notes.join("\n")));
+  }
+  c.appendChild(h("p", "note", "【見方】「不足ぎみ」は、ふつうの活動量の猫の最低の推奨量より少ない場合。「やや少ない」は、あまり動かない猫向けのより高い基準には届かない場合です。基準に「最大」がない成分は、「多い」とは判定しません。袋の成分は最低保証値や最大値のことが多く、実際の値とずれます。総合栄養食以外(一般食・おやつ)が多いと、不足が出やすくなります。持病がある場合は、獣医さんの指示を優先してください。"));
+  c.appendChild(h("p", "note", "【基準の出典】FEDIAF(欧州ペットフード工業会)「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」2025年9月版、表III-4b(成猫・1000kcal代謝エネルギーあたり)。日本の基準(AAFCO準拠)とは別の基準です。"));
+  box.appendChild(c);
+}
+
+// B:原材料の文を、アレルギー・気になる原材料の言葉で調べる(言葉の一致だけ。「鶏」と「チキン」のような言い換えは見つけられない)
+const splitWords = s => (s || "").split(/[、,，・\/／\s\n]+/).map(x => x.trim()).filter(Boolean);
+function ingHits(words) {
+  return words.map(w => ({ w, foods: state.foods.filter(f => f.ingredients && f.ingredients.toLowerCase().includes(w.toLowerCase())).map(f => f.name) }));
+}
+function recentFoodIds() {
+  const since = Date.now() - 7 * DAY, s = new Set();
+  state.logs.forEach(l => { if (l.t >= since) s.add("pate"); });
+  state.dryFeeds.forEach(d => { if (d.t >= since) s.add(d.f); });
+  state.treats.forEach(x => { if (x.t >= since) s.add(x.f); });
+  return s;
+}
+function allergyAlertLines() {
+  const ids = recentFoodIds(), L = [];
+  ingHits(splitWords(state.cat.allergy)).forEach(h2 => {
+    const names = state.foods.filter(f => ids.has(f.fid) && h2.foods.includes(f.name)).map(f => f.name);
+    if (names.length) L.push("アレルギーのメモ「" + h2.w + "」が、" + names.join("・") + "の原材料にあります");
+  });
+  return L;
+}
+function renderIngCheck(box) {
+  const c = h("section", "card"); c.appendChild(h("div", "card-title", "原材料のチェック"));
+  const al = splitWords(state.cat.allergy), wa = splitWords(state.cat.watch);
+  if (!al.length && !wa.length) c.appendChild(h("p", "note", "「持病・薬・アレルギーのメモ」の「アレルギー」「気になる原材料」を入れると、登録したフードの原材料と照らし合わせます。"));
+  const part = (title, words, cls) => {
+    if (!words.length) return;
+    c.appendChild(h("div", "memo-lab", title));
+    ingHits(words).forEach(x => {
+      const row = h("div", "ing-row" + (x.foods.length ? " " + cls : ""));
+      row.appendChild(h("span", "ing-word", x.w));
+      row.appendChild(h("span", "ing-res", x.foods.length ? "あり:" + x.foods.join("、") : "該当なし"));
+      c.appendChild(row);
+    });
+  };
+  part("アレルギー", al, "hit");
+  part("気になる原材料", wa, "watch");
+  const noIng = state.foods.filter(f => !f.ingredients).map(f => f.name);
+  if (noIng.length && (al.length || wa.length)) c.appendChild(h("p", "note warn-note", "原材料が未入力のフード(チェックできません):" + noIng.join("、")));
+  c.appendChild(h("p", "note", "言葉が同じかどうかだけで調べます。「鶏」と「チキン」「家禽」のような言い換えは見つけられないので、原材料の言い方に合わせてメモに入れてください。"));
+  const b = h("button", "outline small", "アレルギー・気になる原材料を入れる"); b.type = "button"; b.addEventListener("click", askMemo); c.appendChild(b);
+  box.appendChild(c);
 }
 
 /* ---------- 設定・バックアップ・前の版の記録 ---------- */

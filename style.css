@@ -227,3 +227,14 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .coef-line { font-size: 14px; margin-top: 4px; }
 .coef-box .outline.small { margin-top: 8px; }
 .coef-box .outline:disabled { opacity: .55; }
+
+.nutri-row { padding: 8px 0; border-bottom: 1px dashed #eadcc4; }
+.nutri-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.nutri-name { font-weight: 800; }
+.nutri-chip { font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 10px; flex: none; }
+.s-ok { background: #dff0e5; color: #1f6b3a; } .s-low { background: #fde2e0; color: #b3261e; } .s-low2 { background: #fde7b8; color: #8a5200; } .s-high { background: #fde2e0; color: #b3261e; } .s-none { background: #eee6d8; color: #6b5338; }
+.nutri-line { font-size: 14px; margin-top: 2px; }
+.nutri-line.sub { font-size: 12px; color: #8a6a42; }
+.ing-row { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 14px; }
+.ing-row.hit { background: #fde2e0; } .ing-row.watch { background: #fde7b8; }
+.ing-word { font-weight: 800; flex: none; }
