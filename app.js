@@ -569,6 +569,8 @@ function dryAvg(fid, now) {
   const span = Math.max(1, Math.min(n, Math.round((keyToDate(today) - keyToDate(first)) / 86400000) + 1));
   return sum / span;
 }
+// ウエットは、在庫を「個(袋)」の数で見せる(中は g のまま持つ。1つ分のg数で割る)
+const wetCount = (f, g) => f && f.type === "wet" && f.gPerBag ? Math.round(g / f.gPerBag * 10) / 10 : null;
 function dryInfo(f, now) {
   const s = state.ds[f.fid];
   if (!s || !s.set) return { set: false };
@@ -637,8 +639,8 @@ function renderDry() {
     const i = dryInfo(f, Date.now()), el = item.querySelector("[data-role=stock]");
     el.classList.toggle("warn", !!i.alert);
     if (!i.set) el.textContent = "在庫 まだ未入力(「在庫を数え直す」で入れる)";
-    else if (i.days === null) el.textContent = "在庫 " + fmtG(i.g) + "g(使った量の記録がまだ無いので、日数は出せません)";
-    else el.textContent = "在庫 " + fmtG(i.g) + "g(あと約" + trim(i.days) + "日分・推定。直近" + state.settings.avgDays + "日の平均 " + fmtG(i.avg) + "g/日)";
+    else if (i.days === null) el.textContent = "在庫 " + stockText(f, i.g) + "(使った量の記録がまだ無いので、日数は出せません)";
+    else el.textContent = "在庫 " + stockText(f, i.g) + "(あと約" + trim(i.days) + "日分・推定。直近" + state.settings.avgDays + "日の平均 " + fmtG(i.avg) + "g/日)";
   });
 }
 /* ドライの「今日あと何g」と「1日の適正量」(目安カロリーから、食べた分/パテの上限を引いて、ドライのgに直す) */
@@ -703,8 +705,17 @@ function askDryBuy(fid) {
     addEvent(e); toast(f.name + " " + trim(v.n) + u + "(" + fmtG(e.g) + "g)を足しました");
   });
 }
+const stockText = (f, g) => { const c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(約" + fmtG(g) + "g)"; };
 function askDryRecount(fid) {
   const f = state.foodMap[fid], i = dryInfo(f, Date.now());
+  if (wetCount(f, 1) !== null) { // ウエット:個(袋)の数で入れる。開けて残っているものは小数でよい
+    askForm(f.name + " の在庫を数え直す", [{ name: "n", label: "いま実際にある" + f.unit + "の数", help: "開けて残っているものは、0.5 のように小数で入れてください", type: "number", step: "any", value: i.set ? trim(wetCount(f, i.g)) : "", required: true }], v => {
+      if (!(v.n >= 0)) { toast(f.unit + "の数を入れてください"); return; }
+      const g = Math.round(v.n * f.gPerBag * 10) / 10;
+      addEvent({ id: newId(), k: "dr", t: Date.now(), f: fid, g }); toast("在庫を " + trim(v.n) + f.unit + "(" + fmtG(g) + "g)にしました");
+    });
+    return;
+  }
   askForm(f.name + " の在庫を数え直す", [{ name: "g", label: "いま実際にある量(g)", type: "number", step: "any", value: i.set ? fmtG(i.g) : "", required: true }], v => {
     if (!(v.g >= 0)) { toast("量(g)を入れてください"); return; }
     addEvent({ id: newId(), k: "dr", t: Date.now(), f: fid, g: v.g }); toast("在庫を " + fmtG(v.g) + "g にしました");
@@ -891,14 +902,15 @@ function renderHistTab() {
   });
 }
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
+const gText = (id, g) => { const f = state.foodMap[id], c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(" + fmtG(g) + "g)"; };
 const EV_TEXT = {
   f: e => "ウエット " + fmtBag(e.u),
   b: e => "ウエットを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   r: e => "ウエットの在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
-  db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g" + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
+  db: e => fname(e.f) + " を買った " + gText(e.f, e.g) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   tb: e => fname(e.f) + " を買った " + trim(e.n || 1) + unitOfFood(e.f) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
-  dr: e => fname(e.f) + " の在庫を数え直し " + fmtG(e.g) + "g",
+  dr: e => fname(e.f) + " の在庫を数え直し " + gText(e.f, e.g),
   tr: e => fname(e.f) + " " + (e.n || 1) + "回",
   wt: e => "体重 " + fmtKg(e.w) + "(" + (Array.isArray(e.rows) && e.rows.length > 1 ? e.rows.length + "回の平均" : "抱っこ−人だけ") + ")",
   bc: e => "体型の評価 " + e.s + " / 9",
