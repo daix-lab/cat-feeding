@@ -13,7 +13,7 @@
 
 ## 2. Google ログインを使えるようにする
 
-1. 左のメニューの「構築」(Build)→「Authentication」(認証)→「始める」(Get started)
+1. 左のメニューの「セキュリティ」→「Authentication」(認証)→「始める」(Get started)
 2. 「ログイン方法」(Sign-in method)の一覧で「Google」を選び、「有効にする」(Enable)をオンにする
 3. 「サポートメール」(Support email)に、あなたの Gmail を選んで「保存」(Save)
 4. 同じ Authentication の「設定」(Settings)タブ →「承認済みドメイン」(Authorized domains)→「ドメインを追加」(Add domain)
@@ -21,7 +21,7 @@
 
 ## 3. 記録の置き場所(Firestore)を作る
 
-1. 左のメニューの「構築」(Build)→「Firestore Database」→「データベースを作成」(Create database)
+1. 左のメニューの「Database と Storage」→「Firestore」→「データベースを作成」(Create database)
 2. 場所(Location)は `asia-northeast1 (Tokyo)`(東京)を選ぶ
 3. 「本番環境モード」(production mode)を選んで作成する
 4. 上の「ルール」(Rules)タブを開き、中身を全部消して、下の文を貼る。
