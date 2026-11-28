@@ -411,12 +411,13 @@ function askOldStock() {
   askForm("以前からある在庫", [
     { name: "bags", label: "袋の数", type: "number", step: "any", value: "", required: true },
     { name: "p", label: "その1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: fmtPrice(state.settings.price), required: true },
-    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() }
+    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() },
+    { name: "when", label: "購入日時(分かるときだけ)", type: "datetime-local", value: "", help: "空なら、いまの日時で記録します" }
   ], v => {
     const p = Math.round(v.p * 100) / 100;
     if (!(v.bags > 0)) { toast("袋の数を入れてください"); return; }
     if (!(p > 0)) { toast("値段を入れてください"); return; }
-    const e = { id: newId(), k: "b", t: Date.now(), u: toUnits(v.bags), p, front: true };
+    const e = { id: newId(), k: "b", t: readDT(v.when), u: toUnits(v.bags), p, front: true };
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     addEvent(e);
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
