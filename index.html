@@ -86,6 +86,11 @@
   </section>
 
   <section class="card">
+    <div class="card-title">ドライの1日の目安量</div>
+    <div id="planBody"></div>
+  </section>
+
+  <section class="card">
     <div class="card-title">おやつ（1回押すだけ）</div>
     <div id="treatList" class="treat-grid"></div>
   </section>
@@ -152,6 +157,9 @@
     </label>
     <label class="field">獣医さんに聞いた1日のカロリー(kcal)<small>0なら使いません。入れると、体重からの計算の代わりに使います</small>
       <input id="setVetKcal" type="number" inputmode="decimal" step="any" min="0">
+    </label>
+    <label class="field">1日の食事回数（回）<small>ドライの「1回あたり」の量の計算に使います(初期値は3〜5回の真ん中の4回・仮)</small>
+      <input id="setMeals" type="number" inputmode="numeric" step="1" min="1">
     </label>
     <label class="field">ドライ・ウエットの在庫アラートを出す日数（日）
       <input id="setDryAlert" type="number" inputmode="numeric" step="1" min="1">

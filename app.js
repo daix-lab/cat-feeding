@@ -11,7 +11,7 @@ import { createStore } from "./store.js";
 const U = 12;
 const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
 const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
-const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14 }; // price は仮の値
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4 }; // price は仮の値
 
 let events = [];
 let rawSettingsCache = null;
@@ -216,6 +216,7 @@ function render() {
   renderKcal(today);
   renderAlerts();
   renderDry();
+  renderPlan();
   renderTreats();
   renderFoods();
   renderHistTab();
@@ -487,6 +488,7 @@ function renderDry() {
       const item = h("div", "dry-item"); item.dataset.fid = f.fid;
       const nm = h("div", "dry-name", f.name); nm.appendChild(h("span", "chip-type t-" + f.type, TYPE_LABEL[f.type])); item.appendChild(nm);
       const st = h("div", "dry-stock"); st.dataset.role = "stock"; item.appendChild(st);
+      if (f.type === "dry") { const lf = h("div", "dry-left"); lf.dataset.role = "left"; item.appendChild(lf); }
       const usual = h("button", "dry-usual"); usual.type = "button";
       usual.textContent = f.usual ? "いつもの量 " + fmtG(f.usual) + "g" : "いつもの量が未登録";
       if (f.usual) usual.appendChild(h("small", null, " 目分量")); else usual.disabled = true;
@@ -514,12 +516,59 @@ function renderDry() {
   }
   box.querySelectorAll(".dry-item").forEach(item => {
     const f = state.foodMap[item.dataset.fid]; if (!f) return;
+    const lf = item.querySelector("[data-role=left]");
+    if (lf) lf.textContent = dryLeftText(f);
     const i = dryInfo(f, Date.now()), el = item.querySelector("[data-role=stock]");
     el.classList.toggle("warn", !!i.alert);
     if (!i.set) el.textContent = "在庫 まだ未入力(「在庫を数え直す」で入れる)";
     else if (i.days === null) el.textContent = "在庫 " + fmtG(i.g) + "g(使った量の記録がまだ無いので、日数は出せません)";
     else el.textContent = "在庫 " + fmtG(i.g) + "g(あと約" + trim(i.days) + "日分・推定。直近" + state.settings.avgDays + "日の平均 " + fmtG(i.avg) + "g/日)";
   });
+}
+/* ドライの「今日あと何g」と「1日の適正量」(目安カロリーから、食べた分/パテの上限を引いて、ドライのgに直す) */
+function kcalPerG(f) { return f && f.kcalBag && f.gPerBag ? f.kcalBag / f.gPerBag : null; }
+// A:今日の残り
+function dryLeftText(f) {
+  const tg = targetKcal(), pg = kcalPerG(f);
+  if (!tg) return "体重を入れると、今日あと何gかが出ます";
+  if (!pg) return "1袋あたりのカロリーと1袋のg数を入れると、今日あと何gかが出ます(仮)";
+  const k = kcalOfDay(dayKey(Date.now())), left = tg.kcal - k.total;
+  const note = k.unknown ? "(仮:カロリー未入力のぶんは引いていません)" : "";
+  if (left <= 0) return "今日は目安に届いています(目安より " + r0(-left) + "kcal 多い・推定)" + note;
+  return "今日あと約" + r0(left / pg) + "gで目安に届きます(推定)" + note;
+}
+// B:1日の適正量(パテの袋数ごと)
+function renderPlan() {
+  const box = $("planBody"); box.innerHTML = "";
+  const tg = targetKcal(), dries = state.foods.filter(f => f.type === "dry"), meals = state.settings.meals;
+  if (!tg) { box.appendChild(h("p", "note", "体重を記録すると、ここに1日のドライの目安量が出ます(猫タブ)。")); return; }
+  if (!dries.length) { box.appendChild(h("p", "note", "ドライを「フード」タブで登録すると、目安量が出ます。")); return; }
+  const lim = state.settings.limit, bagsList = [];
+  for (let n = 1; n <= Math.floor(lim); n++) bagsList.push(n);
+  if (lim !== Math.floor(lim) && lim > 0) bagsList.push(lim);
+  if (!bagsList.length) bagsList.push(lim);
+  box.appendChild(h("p", "note", "1日の目安 " + r0(tg.kcal) + "kcal(" + (tg.vet ? "獣医さん確認" : "推定") + ")から、パテの分を引いた残りをドライにする場合の量です。1回あたりは、1日の食事回数(" + meals + "回・設定で変更)で割った目安です。"));
+  dries.forEach(f => {
+    const pg = kcalPerG(f);
+    box.appendChild(h("div", "plan-name", f.name));
+    if (!pg) { box.appendChild(h("p", "note warn-note", "1袋あたりのカロリーと1袋のg数を入れると出ます(仮)")); return; }
+    const head = h("div", "krow khead plan-row"); ["パテ", "ドライ1日", "1回あたり"].forEach(x => head.appendChild(h("span", null, x))); box.appendChild(head);
+    let unknownPate = false;
+    bagsList.forEach(n => {
+      const pk = pateKcal(toUnits(n));
+      const row = h("div", "krow plan-row" + (n === lim ? " cur" : ""));
+      row.appendChild(h("span", null, trim(n) + "袋" + (n === lim ? "(上限)" : "")));
+      if (pk === null) { unknownPate = true; row.appendChild(h("span", null, "パテのkcal 仮")); row.appendChild(h("span", null, "—")); }
+      else {
+        const g = Math.max(0, (tg.kcal - pk) / pg);
+        row.appendChild(h("span", "ktot", "約" + r0(g) + "g"));
+        row.appendChild(h("span", null, "約" + fmtG(Math.round(g / meals * 10) / 10) + "g"));
+      }
+      box.appendChild(row);
+    });
+    if (unknownPate) box.appendChild(h("p", "note warn-note", "パテの1袋あたりのカロリーを入れると出ます(仮)"));
+  });
+  box.appendChild(h("p", "note", "ウエット(種類)・おやつは引いていません。食べさせた分は上の「今日あと約○g」で引かれます。体重の増減を見ながら調整してください。"));
 }
 function askDryBuy(fid) {
   const f = state.foodMap[fid];
@@ -1084,7 +1133,7 @@ function askMemo() {
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
-  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
+  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
   $("v1Card").hidden = !hasV1();
 }
 function bindSetting(id, key, min) {
@@ -1192,7 +1241,7 @@ async function init() {
   bindSetting("setLimit", "limit", 0.25); bindSetting("setReward", "rewardLimit", 0.25);
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
   bindSetting("setPrevAlert", "prevAlertDays", 0); bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
-  bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
+  bindSetting("setMeals", "meals", 1); bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
   $("btnExport").addEventListener("click", exportBackup);
   $("btnImport").addEventListener("click", () => $("fileImport").click());
   $("fileImport").addEventListener("change", e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ""; });

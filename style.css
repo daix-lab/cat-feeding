@@ -214,3 +214,10 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .dry-name .chip-type { margin-left: 8px; vertical-align: middle; }
 .food-detail { margin-top: 8px; font-size: 14px; }
 .food-detail summary { font-weight: 700; color: #8a6a42; min-height: 36px; display: flex; align-items: center; }
+
+.dry-left { font-size: 14px; font-weight: 700; color: #0f6b2e; margin: 0 0 8px; }
+.plan-name { font-size: 16px; font-weight: 800; margin: 10px 0 4px; }
+.plan-row { display: grid; grid-template-columns: 1.4fr 1.3fr 1.2fr; gap: 4px; padding: 6px 4px; border-bottom: 1px dashed #eadcc4; font-size: 14px; text-align: right; }
+.plan-row span:first-child { text-align: left; }
+.plan-row.khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
+.plan-row.cur { background: #fff3dc; border-radius: 8px; }
