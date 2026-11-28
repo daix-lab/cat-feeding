@@ -2,13 +2,14 @@
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライを食べた{f,g,m(w=計量 e=目分量)}
-   db=ドライを買った{f,g,p} dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n} */
+   db=ドライを買った{f,g,p} dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
+   (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital}(新しいものを重ねて使う) wt=体重{rows:[[抱っこ,人だけ]..],w} bc=体型の評価{s} */
 import { createStore } from "./store.js";
 
 const U = 12;
 const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
 const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
-const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7 }; // price は仮の値
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0 }; // price は仮の値
 
 let events = [];
 let rawSettingsCache = null;
@@ -32,6 +33,7 @@ function derive(list, rawSettings) {
   const logs = [], rewardDays = {};
   const foodDefs = { pate: { fid: "pate", name: "カルカン やわらかパテ", type: "pate" } }, foodOrder = ["pate"];
   const dryFeeds = [], treats = [], ds = {};
+  const cat = {}, weights = [], bcs = [];
   // 先に買った袋から使う。使った分の円を返す(足りない分は「いつもの値段」で計算)
   const take = u => {
     let need = u, cost = 0;
@@ -69,6 +71,12 @@ function derive(list, rawSettings) {
       const s = ds[e.f] = ds[e.f] || { g: 0, set: false }; s.g += Number(e.g); s.set = true;
     } else if (e.k === "dr" && e.f && e.g >= 0) {
       const s = ds[e.f] = ds[e.f] || { g: 0, set: false }; s.g = Number(e.g); s.set = true;
+    } else if (e.k === "cp") {
+      Object.keys(e).forEach(k => { if (!["id", "k", "t"].includes(k)) cat[k] = e[k]; });
+    } else if (e.k === "wt" && isFinite(e.w) && e.w > 0) {
+      weights.push({ id: e.id, t: e.t, w: Number(e.w), raw: e });
+    } else if (e.k === "bc" && e.s >= 1 && e.s <= 9) {
+      bcs.push({ id: e.id, t: e.t, s: Number(e.s), raw: e });
     } else if (e.k === "tr" && e.f) {
       treats.push({ id: e.id, t: e.t, f: e.f, n: Number(e.n) > 0 ? Number(e.n) : 1, raw: e });
     }
@@ -82,7 +90,7 @@ function derive(list, rawSettings) {
       price: num(d.price), shop: d.shop || "", usual: num(d.usual) };
     foodMap[id] = f; foods.push(f);
   }
-  return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds };
+  return { settings, logs, stock, stockSet, lots, rewardDays, foods, foodMap, dryFeeds, treats, ds, cat, weights, bcs };
 }
 function refresh() { state = derive(events, rawSettingsCache); render(); }
 
@@ -203,6 +211,7 @@ function render() {
   renderTreats();
   renderFoods();
   renderHistTab();
+  renderCat();
   renderHistory(today, totals);
 }
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
@@ -386,7 +395,7 @@ function kcalOfDay(key) {
   return { pate, dry, treat, total: pate + dry + treat, unknown, est };
 }
 // 1日の目安カロリー(段階2で体重から計算する)。まだ出せないときは null
-function targetKcal() { return null; }
+function targetKcal() { return targetKcalImpl(); }
 
 function renderKcal(today) {
   const k = kcalOfDay(today), tg = targetKcal();
@@ -629,7 +638,9 @@ const EV_TEXT = {
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g",
   dr: e => fname(e.f) + " の在庫を数え直し " + fmtG(e.g) + "g",
-  tr: e => fname(e.f) + " " + (e.n || 1) + "回"
+  tr: e => fname(e.f) + " " + (e.n || 1) + "回",
+  wt: e => "体重 " + fmtKg(e.w) + "(" + (Array.isArray(e.rows) && e.rows.length > 1 ? e.rows.length + "回の平均" : "抱っこ−人だけ") + ")",
+  bc: e => "体型の評価 " + e.s + " / 9"
 };
 
 /* 入力用の小さな画面(複数の項目) */
@@ -673,11 +684,214 @@ function showTab(name) {
   window.scrollTo(0, 0);
 }
 
+/* ---------- 猫タブ(基本情報・体重・体型・目安カロリー) ---------- */
+const DAY = 86400000;
+const dateStr = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+// 日付(yyyy-mm-dd)→時刻。今日ならいま、それ以外はその日の昼12時
+function strToTs(s) {
+  if (!s) return Date.now();
+  if (s === dateStr(Date.now())) return Date.now();
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d, 12).getTime();
+}
+const SEX = { m: "オス", f: "メス" }, NEUT = { y: "済み", n: "まだ" };
+const fmtKg = w => (Math.round(w * 100) / 100).toFixed(2).replace(/0$/, "") + "kg";
+
+function ageText(birth) {
+  if (!birth) return null;
+  const [y, m, d] = birth.split("-").map(Number), n = new Date();
+  let months = (n.getFullYear() - y) * 12 + (n.getMonth() + 1 - m);
+  if (n.getDate() < d) months--;
+  if (months < 0) return null;
+  const yy = Math.floor(months / 12), mm = months % 12;
+  return (yy ? yy + "歳" : "") + mm + "か月";
+}
+const meanOf = a => a.reduce((s, x) => s + x, 0) / a.length;
+// 体重の測定1回分(抱っこ−人だけ の平均)
+function weightFromRows(rows) {
+  const diffs = rows.map(r => r[0] - r[1]);
+  return { diffs, w: meanOf(diffs) };
+}
+// 時刻 T の「その前1週間の平均」
+function weekMean(T) {
+  const ps = state.weights.filter(p => p.t <= T && p.t > T - 7 * DAY);
+  return ps.length ? meanOf(ps.map(p => p.w)) : null;
+}
+// いまの体重(直近1週間の平均。なければ最後の測定)
+function currentWeight() {
+  if (!state.weights.length) return null;
+  const m = weekMean(Date.now());
+  return m !== null ? m : state.weights[state.weights.length - 1].w;
+}
+function targetKcalImpl() {
+  const s = state.settings;
+  if (s.kcalVet > 0) return { kcal: s.kcalVet, vet: true };
+  const w = currentWeight();
+  if (w === null) return null;
+  return { kcal: 70 * Math.pow(w, 0.75) * s.coef, vet: false, w };
+}
+
+function weightChart(now) {
+  const pts = state.weights.filter(p => p.t >= now - 90 * DAY);
+  if (!pts.length) return null;
+  const W = 340, H = 190, L = 38, R = 10, T = 12, B = 24;
+  const t0 = Math.min(pts[0].t, now - 14 * DAY), t1 = now;
+  const goal = Number(state.cat.goal) > 0 ? Number(state.cat.goal) : null;
+  const means = [];
+  pts.forEach(p => means.push({ t: p.t, m: weekMean(p.t) }));
+  const all = pts.map(p => p.w).concat(means.map(x => x.m), goal ? [goal] : []);
+  let lo = Math.min(...all) - 0.2, hi = Math.max(...all) + 0.2;
+  if (hi - lo < 0.6) { const c = (hi + lo) / 2; lo = c - 0.3; hi = c + 0.3; }
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "wchart");
+  const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3, y = Y(v);
+    add("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#eadcc4", "stroke-width": 1 });
+    add("text", { x: L - 4, y: y + 4, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, v.toFixed(2));
+  }
+  if (goal) {
+    add("line", { x1: L, x2: W - R, y1: Y(goal), y2: Y(goal), stroke: "#c27803", "stroke-width": 1.5, "stroke-dasharray": "5 4" });
+    add("text", { x: W - R, y: Y(goal) - 3, "text-anchor": "end", "font-size": 10, fill: "#c27803" }, "目標 " + goal + "kg");
+  }
+  add("polyline", { points: means.map(x => X(x.t).toFixed(1) + "," + Y(x.m).toFixed(1)).join(" "), fill: "none", stroke: "#1e8e3e", "stroke-width": 2.5, "stroke-linejoin": "round" });
+  pts.forEach(p => add("circle", { cx: X(p.t), cy: Y(p.w), r: 3.5, fill: "#fff", stroke: "#b26a00", "stroke-width": 2 }));
+  const dl = ts => { const d = new Date(ts); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  add("text", { x: L, y: H - 6, "font-size": 10, fill: "#8a6a42" }, dl(t0));
+  add("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, dl(t1));
+  return svg;
+}
+function weightChange(now) {
+  const a = state.weights.filter(p => p.t > now - 7 * DAY && p.t <= now);
+  const b = state.weights.filter(p => p.t > now - 21 * DAY && p.t <= now - 14 * DAY);
+  if (!a.length || !b.length) return "2週間ぶんの体重がたまると、変化を表示します";
+  const d = meanOf(a.map(p => p.w)) - meanOf(b.map(p => p.w));
+  const r = Math.round(d * 10) / 10;
+  return "2週間で" + (r > 0 ? "+" : r < 0 ? "−" : "±") + Math.abs(r).toFixed(1) + "kg(推定)";
+}
+
+function renderCat() {
+  const box = $("catBody"); box.innerHTML = "";
+  const now = Date.now(), s = state.settings, cat = state.cat;
+  // 基本情報
+  let c = h("section", "card"); c.appendChild(h("div", "card-title", "基本情報"));
+  const rows = [
+    ["名前", cat.name], ["生年月日", cat.birth ? cat.birth.replace(/-/g, "/") + (ageText(cat.birth) ? "(" + ageText(cat.birth) + ")" : "") : null],
+    ["性別", SEX[cat.sex]], ["避妊・去勢", NEUT[cat.neut]], ["目標体重", Number(cat.goal) > 0 ? cat.goal + "kg" : null], ["かかりつけ病院", cat.hospital]
+  ];
+  rows.forEach(([l, v]) => { const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", l)); r.appendChild(h("span", "food-val", v || "未入力")); c.appendChild(r); });
+  let b = h("button", "outline small", "基本情報を編集"); b.type = "button"; b.addEventListener("click", askCatInfo); c.appendChild(b);
+  box.appendChild(c);
+  // 体重
+  c = h("section", "card"); c.appendChild(h("div", "card-title", "体重"));
+  const last = state.weights[state.weights.length - 1];
+  const cw = currentWeight();
+  c.appendChild(h("div", "wnow", last ? "いまの体重 " + fmtKg(cw) + (state.weights.filter(p => p.t > now - 7 * DAY).length > 1 ? "(直近1週間の平均)" : "") : "まだ記録がありません"));
+  b = h("button", "primary wide", "＋ 体重を記録"); b.type = "button"; b.addEventListener("click", askWeight); c.appendChild(b);
+  const ch = weightChart(now);
+  if (ch) {
+    c.appendChild(ch);
+    c.appendChild(h("div", "legend", "○ 1回ごとの体重　— 1週間の平均(緑の線)" + (Number(cat.goal) > 0 ? "　--- 目標体重" : "")));
+    c.appendChild(h("div", "wchange", weightChange(now)));
+  }
+  c.appendChild(h("p", "note", "測り方:人が猫を抱っこして乗り、人だけの体重を引いて計算します。体重計が" + s.scaleStep + "kgきざみのため、差には最大±" + s.scaleStep + "kgほどの誤差があります(推定)。"));
+  box.appendChild(c);
+  miniList(c, ["wt"], 5);
+  // 目安カロリー
+  c = h("section", "card"); c.appendChild(h("div", "card-title", "1日に必要なカロリーの目安"));
+  const tg = targetKcal();
+  if (!tg) c.appendChild(h("div", "wnow", "体重の入力待ち"));
+  else if (tg.vet) c.appendChild(h("div", "wnow", r0(tg.kcal) + "kcal(獣医さん確認)"));
+  else c.appendChild(h("div", "wnow", r0(tg.kcal) + "kcal(推定)"));
+  const calc = [];
+  const cwv = currentWeight();
+  if (cwv !== null) calc.push("計算:70 × 体重(" + fmtKg(cwv) + ")の0.75乗 × 係数(" + s.coef + ") = " + r0(70 * Math.pow(cwv, 0.75) * s.coef) + "kcal(推定)");
+  calc.push("係数の初期値は避妊・去勢済みの成猫の目安です(設定で変えられます)。");
+  if (tg && tg.vet) calc.push("獣医さんに聞いた値を使っています。計算の値は使っていません。");
+  c.appendChild(h("p", "note", calc.join("\n")));
+  b = h("button", "outline small", s.kcalVet > 0 ? "獣医さんの値を直す・やめる" : "獣医さんに聞いた値を入れる"); b.type = "button"; b.addEventListener("click", askVetKcal); c.appendChild(b);
+  box.appendChild(c);
+  // 体型
+  c = h("section", "card"); c.appendChild(h("div", "card-title", "体型の見た目評価(9段階)"));
+  const lb = state.bcs[state.bcs.length - 1];
+  c.appendChild(h("div", "wnow", lb ? lb.s + " / 9(" + keyLabel(dateStr(lb.t)) + ")" : "まだ記録がありません"));
+  c.appendChild(h("p", "note", "1がやせすぎ、9が太りすぎで、5が理想の目安です。"));
+  b = h("button", "outline small", "＋ 体型を記録"); b.type = "button"; b.addEventListener("click", askBcs); c.appendChild(b);
+  box.appendChild(c);
+  miniList(c, ["bc"], 5);
+}
+// 最近の記録を数件(削除つき)
+function miniList(card, kinds, n) {
+  const list = events.filter(e => e && isFinite(e.t) && kinds.includes(e.k)).slice().sort((a, b) => b.t - a.t).slice(0, n);
+  list.forEach(e => {
+    const row = h("div", "evrow");
+    const d = new Date(e.t);
+    row.appendChild(h("span", "evtime", (d.getMonth() + 1) + "/" + d.getDate()));
+    row.appendChild(h("span", "evtext", EV_TEXT[e.k](e)));
+    const b = h("button", "evdel", "削除"); b.type = "button";
+    b.addEventListener("click", () => {
+      if (!confirm("この記録を削除しますか?\n" + EV_TEXT[e.k](e))) return;
+      events = events.filter(x => x !== e); refresh(); store.remove(e); toast("削除しました");
+    });
+    row.appendChild(b); card.appendChild(row);
+  });
+}
+
+function askCatInfo() {
+  const c = state.cat;
+  askForm("猫の基本情報", [
+    { name: "name", label: "名前", type: "text", value: c.name || "" },
+    { name: "birth", label: "生年月日", type: "date", value: c.birth || "" },
+    { name: "sex", label: "性別", type: "select", options: [["", "未入力"], ["m", "オス"], ["f", "メス"]], value: c.sex || "" },
+    { name: "neut", label: "避妊・去勢", type: "select", options: [["", "未入力"], ["y", "済み"], ["n", "まだ"]], value: c.neut || "" },
+    { name: "goal", label: "目標体重(kg)", type: "number", step: "any", value: c.goal || "" },
+    { name: "hospital", label: "かかりつけ病院", type: "text", value: c.hospital || "" }
+  ], v => {
+    addEvent({ id: newId(), k: "cp", t: Date.now(), name: v.name.trim(), birth: v.birth, sex: v.sex, neut: v.neut, goal: v.goal > 0 ? v.goal : "", hospital: v.hospital.trim() });
+    toast("基本情報を保存しました");
+  });
+}
+function askWeight() {
+  const f = [{ name: "date", label: "日付", type: "date", value: dateStr(Date.now()), required: true }];
+  for (let i = 1; i <= 3; i++) {
+    f.push({ name: "h" + i, label: "測定" + i + ":抱っこした体重(kg)", type: "number", step: "any", value: "", required: i === 1 });
+    f.push({ name: "m" + i, label: "測定" + i + ":人だけの体重(kg)", help: i === 1 ? "差(猫の体重)は自動で計算します。2・3回目は、測ったときだけ入れてください" : "", type: "number", step: "any", value: "", required: i === 1 });
+  }
+  askForm("体重を記録", f, v => {
+    const rows = [];
+    for (let i = 1; i <= 3; i++) {
+      const a = v["h" + i], m = v["m" + i];
+      if (a === null && m === null) continue;
+      if (a === null || m === null) { toast("測定" + i + "は、抱っこと人だけの両方を入れてください"); return; }
+      if (!(a > m)) { toast("測定" + i + ":抱っこした体重は、人だけの体重より重くしてください"); return; }
+      rows.push([a, m]);
+    }
+    if (!rows.length) { toast("体重を入れてください"); return; }
+    const r = weightFromRows(rows), w = Math.round(r.w * 1000) / 1000;
+    addEvent({ id: newId(), k: "wt", t: strToTs(v.date), rows, w });
+    toast("体重 " + fmtKg(w) + (rows.length > 1 ? "(" + rows.length + "回の平均)" : "") + " を記録しました");
+  });
+}
+function askBcs() {
+  askForm("体型の見た目評価", [
+    { name: "date", label: "日付", type: "date", value: dateStr(Date.now()), required: true },
+    { name: "s", label: "評価(1:やせすぎ 〜 5:理想 〜 9:太りすぎ)", type: "select", options: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, String(n)]), value: 5 }
+  ], v => { addEvent({ id: newId(), k: "bc", t: strToTs(v.date), s: Number(v.s) }); toast("体型 " + v.s + " / 9 を記録しました"); });
+}
+function askVetKcal() {
+  const s = state.settings;
+  askForm("獣医さんに聞いた1日のカロリー", [{ name: "k", label: "1日のカロリー(kcal)", help: "空にするか0にすると、体重から計算した推定値に戻ります", type: "number", step: "any", value: s.kcalVet > 0 ? s.kcalVet : "" }], v => {
+    saveSettings(Object.assign({}, state.settings, { kcalVet: v.k > 0 ? v.k : 0 }));
+    toast(v.k > 0 ? "獣医さんの値にしました" : "体重からの計算に戻しました");
+  });
+}
+
 /* ---------- 設定・バックアップ・前の版の記録 ---------- */
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
-  $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
+  $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
   $("v1Card").hidden = !hasV1();
 }
 function bindSetting(id, key, min) {
@@ -784,6 +998,7 @@ async function init() {
   $("btnBack").addEventListener("click", () => showSettings(false));
   bindSetting("setLimit", "limit", 0.25); bindSetting("setReward", "rewardLimit", 0.25);
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
+  bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
   bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
   $("btnExport").addEventListener("click", exportBackup);
   $("btnImport").addEventListener("click", () => $("fileImport").click());

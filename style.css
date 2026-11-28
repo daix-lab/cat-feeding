@@ -183,3 +183,8 @@ small { font-size: .75em; }
 #dlg2 { max-height: 90vh; overflow-y: auto; }
 #dlg2 .dlg-btns { margin-top: 18px; }
 #dlg2 .outline.danger { margin-top: 12px; }
+
+.wnow { font-size: 20px; font-weight: 800; margin: 2px 0 8px; }
+.wchart { width: 100%; height: auto; margin-top: 12px; display: block; }
+.wchange { font-size: 17px; font-weight: 800; margin-top: 8px; }
+.note { white-space: pre-line; }

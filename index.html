@@ -104,7 +104,7 @@
 </div><!-- /tab-today -->
 
 <div id="tab-cat" class="tab" hidden>
-  <section class="card"><div class="card-title">猫</div><p class="note">体重・病院・予防の記録は、次の段階で追加します。</p></section>
+  <div id="catBody"></div>
 </div>
 
 <div id="tab-food" class="tab" hidden>
@@ -140,6 +140,15 @@
     </label>
     <label class="field">1日の区切り時間（○時）
       <select id="setCutoff"></select>
+    </label>
+    <label class="field">体重計のきざみ(kg)<small>0.1kgなど。体重の差の誤差の表示に使います</small>
+      <input id="setScale" type="number" inputmode="decimal" step="any" min="0.01">
+    </label>
+    <label class="field">1日のカロリーの係数<small>初期値は1.2(避妊・去勢済みの成猫の目安)</small>
+      <input id="setCoef" type="number" inputmode="decimal" step="any" min="0.1">
+    </label>
+    <label class="field">獣医さんに聞いた1日のカロリー(kcal)<small>0なら使いません。入れると、体重からの計算の代わりに使います</small>
+      <input id="setVetKcal" type="number" inputmode="decimal" step="any" min="0">
     </label>
     <label class="field">ドライの在庫アラートを出す日数（日）
       <input id="setDryAlert" type="number" inputmode="numeric" step="1" min="1">
