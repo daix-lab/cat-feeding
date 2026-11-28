@@ -159,20 +159,6 @@ function render() {
   // 前回
   renderLast(now);
 
-  // 次の目安
-  const ul = $("nextHint"); ul.innerHTML = "";
-  if (remain <= 0) {
-    addLi(ul, "今日はもう上限です");
-  } else {
-    const nice = [12, 6, 4, 3];
-    for (let n = 1; n <= 3; n++) {
-      const per = Math.floor(remain / n);
-      const p = nice.find(x => x <= per);
-      if (p) addLi(ul, "あと" + n + "回なら " + fmtBag(p) + "ずつ");
-    }
-    if (!ul.children.length) addLi(ul, "残りは " + fmtBag(remain) + "(少しだけ)");
-  }
-
   // 在庫
   if (!state.stockSet) {
     $("stockLine").textContent = "在庫 まだ未入力";
@@ -194,7 +180,6 @@ function render() {
 
   renderHistory(today, totals);
 }
-function addLi(ul, text) { const li = document.createElement("li"); li.textContent = text; ul.appendChild(li); }
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
 
 function renderLast(now) {
