@@ -273,7 +273,7 @@ function renderOpenRest(rem) {
 // 在庫を数え直す:未開封の袋の数と、開けている袋の残りを別々に入れる(合計 = 未開封×12 + 残り)
 function askRecount() {
   const whole = state.stockSet ? Math.floor(state.stock / U) : "", cur = state.stockSet ? state.stock % U : 0;
-  const rest = [[0, "なし"], [2, "1/6袋"], [3, "1/4袋"], [4, "1/3袋"], [6, "1/2袋"], [8, "2/3袋"], [9, "3/4袋"]];
+  const rest = [[0, "なし"]]; [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach(i => rest.push([i, fmtBag(i)]));
   if (!rest.some(r => r[0] === cur)) rest.push([cur, fmtBag(cur)]);
   askForm("在庫を数え直す", [
     { name: "n", label: "未開封の袋 ○袋", type: "number", step: "1", value: whole, required: true },
@@ -867,7 +867,7 @@ const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消した
 const EV_TEXT = {
   f: e => "パテ " + fmtBag(e.u),
   b: e => "パテを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円)" : "") + (e.shop ? "・" + e.shop : ""),
-  r: e => "パテの在庫を数え直し " + fmtBag(e.u),
+  r: e => "パテの在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g" + (e.shop ? "・" + e.shop : ""),
   dr: e => fname(e.f) + " の在庫を数え直し " + fmtG(e.g) + "g",
