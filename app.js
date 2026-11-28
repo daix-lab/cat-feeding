@@ -328,12 +328,19 @@ function record(u) {
   toast(fmtBag(u) + " 記録しました" + (used > dayLimit(today) ? "(上限を超えました)" : ""));
 }
 function undo() {
-  const all = allEntries();
-  if (!all.length) { toast("取り消せる記録がありません"); return; }
-  const last = all[all.length - 1];
+  if (!state.logs.length) { toast("取り消せる記録がありません"); return; }
+  const last = state.logs[state.logs.length - 1];
   events = events.filter(e => e !== last.raw); refresh();
   store.remove(last.raw);
-  toast((last.name ? last.name + " " : "") + last.amt + " の記録を取り消しました");
+  toast(fmtBag(last.u) + " の記録を取り消しました");
+}
+function undoTreat() {
+  if (!state.treats.length) { toast("取り消せるおやつの記録がありません"); return; }
+  const last = state.treats[state.treats.length - 1];
+  const f = state.foodMap[last.f];
+  events = events.filter(e => e !== last.raw); refresh();
+  store.remove(last.raw);
+  toast((f ? f.name + " " : "") + last.n + "個 の記録を取り消しました");
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
 function editLastTime() {
@@ -1587,6 +1594,7 @@ async function init() {
     addEvent({ id: newId(), k: "r", t: Date.now(), u: toUnits(v) }); toast("在庫を " + fmtBag(toUnits(v)) + " にしました");
   }));
   $("btnUndo").addEventListener("click", undo);
+  $("btnUndoTreat").addEventListener("click", undoTreat);
   $("btnEditTime").addEventListener("click", editLastTime);
   $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
