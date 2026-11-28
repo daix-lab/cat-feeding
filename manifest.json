@@ -1,6 +1,6 @@
 {
-  "name": "ごはん記録",
-  "short_name": "ごはん記録",
+  "name": "ナギのごはん記録",
+  "short_name": "ナギのごはん記録",
   "description": "愛猫のごはんの量と在庫を記録するアプリ",
   "lang": "ja",
   "start_url": "./index.html",
