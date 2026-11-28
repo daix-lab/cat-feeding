@@ -122,7 +122,6 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .t-lab { font-size: 13px; font-weight: 700; color: #8a6a42; }
 .t-val { font-size: 30px; font-weight: 800; line-height: 1.15; color: #3b2a1a; }
 .limit-note { text-align: right; font-size: 13px; font-weight: 700; color: #8a6a42; }
-#todayCard .t-val.remain { color: #c4231a; }
 #todayCard.over #remainLab { color: #c4231a; }
 #todayCard.ok .meter-fill { background: #0f6b2e; }
 .cut-day { font-weight: 800; color: #0f6b2e; }

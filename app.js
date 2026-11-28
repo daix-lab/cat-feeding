@@ -211,7 +211,7 @@ function render() {
   if (remain > 0) {
     let r = remain; const parts = [];
     [12, 6, 4, 3].forEach(b => { let c = 0; while (r >= b) { r -= b; c++; } if (c) parts.push(fmtBag(b) + (c > 1 ? "×" + c : "")); });
-    hint = parts.length ? "ボタンで押せるのは " + parts.join(" + ") + " まで" + (r > 0 ? "(" + fmtBag(r) + "のボタンはありません)" : "") : fmtBag(r) + "は少なめです(" + fmtBag(r) + "のボタンはありません)";
+    hint = parts.length ? "ボタンは" + parts.join(" + ") + "まで" + (r > 0 ? "(" + fmtBag(r) + "はなし)" : "") : fmtBag(r) + "は少なめ(ボタンなし)";
   }
   $("remainHint").textContent = hint;
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
@@ -257,12 +257,12 @@ function renderOpenRest(rem) {
   const head = h("div", "open-rest-head");
   head.appendChild(h("div", "open-rest-title", "開けている袋の残り " + fmtBag(rem)));
   box.appendChild(head);
-  box.appendChild(h("div", "open-rest-sub", "使い切って次の袋に替えるとき、下を1回押します"));
+  box.appendChild(h("div", "open-rest-sub", "押すと、ボタンの下の量を「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
     b.appendChild(h("span", "or-main", label));
-    b.appendChild(h("small", null, "合計 " + fmtBag(u)));
+    b.appendChild(h("small", null, "今日の分に + " + fmtBag(u)));
     b.addEventListener("click", () => record(u));
     grid.appendChild(b);
   };
@@ -504,9 +504,9 @@ function pateKcal(u) {
 }
 // ある日のカロリー。unknown=カロリー未入力のフードを含む(仮)/ est=目分量を含む(推定)
 function kcalOfDay(key) {
-  let pate = 0, dry = 0, wet = 0, treat = 0, unknown = false, est = false;
+  let pate = 0, dry = 0, wet = 0, treat = 0, unknown = false, est = false, pateUnknown = false;
   const pu = state.logs.filter(l => dayKey(l.t) === key).reduce((a, l) => a + l.u, 0);
-  if (pu > 0) { const k = pateKcal(pu); if (k == null) unknown = true; else pate = k; }
+  if (pu > 0) { const k = pateKcal(pu); if (k == null) { unknown = true; pateUnknown = true; } else pate = k; }
   for (const d of state.dryFeeds) {
     if (dayKey(d.t) !== key) continue;
     const f = state.foodMap[d.f]; if (!f) continue;
@@ -518,7 +518,7 @@ function kcalOfDay(key) {
     const f = state.foodMap[x.f]; if (!f) continue;
     if (!f.kcalUse) unknown = true; else treat += x.n * f.kcalUse;
   }
-  return { pate, dry, wet, treat, total: pate + dry + wet + treat, unknown, est };
+  return { pate, dry, wet, treat, total: pate + dry + wet + treat, unknown, est, pateUnknown };
 }
 // 1日の目安カロリー(段階2で体重から計算する)。まだ出せないときは null
 function targetKcal() { return targetKcalImpl(); }
@@ -529,7 +529,7 @@ function renderKcal(today) {
   const tag = (txt) => h("span", "tag-kari", txt);
   // 食べた
   const eat = $("kEat"); eat.textContent = String(r0(k.total)); eat.appendChild(unit());
-  if (k.unknown) eat.appendChild(tag("仮")); else if (k.est) eat.appendChild(tag("推定"));
+  if (k.unknown) eat.appendChild(tag(k.pateUnknown ? "仮(パテ未入力)" : "仮")); else if (k.est) eat.appendChild(tag("推定"));
   // 目安
   const tgEl = $("kTarget"); tgEl.textContent = "";
   if (tg) { tgEl.textContent = String(r0(tg.kcal)); tgEl.appendChild(unit()); tgEl.appendChild(tag(tg.vet ? "獣医さん確認" : "推定")); }
@@ -539,7 +539,7 @@ function renderKcal(today) {
   leftEl.textContent = "";
   $("kLeftLab").textContent = left !== null && left < 0 ? "目安を超えた" : "あと";
   if (left === null) leftEl.textContent = "—";
-  else { leftEl.textContent = String(r0(Math.abs(left))); leftEl.appendChild(unit()); }
+  else { leftEl.textContent = String(r0(Math.abs(left))); leftEl.appendChild(unit()); if (k.unknown) leftEl.appendChild(tag(k.pateUnknown ? "仮(パテ未入力)" : "仮")); }
   // バー
   const box = $("kcalBox"); box.classList.remove("ok", "warn", "over", "none");
   const ratio = tg ? k.total / tg.kcal : 0;
@@ -551,7 +551,8 @@ function renderKcal(today) {
   parts.push("おやつ " + r0(k.treat) + "kcal");
   $("kcalLine").textContent = "内訳:" + parts.join("・");
   const notes = [];
-  if (k.unknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
+  if (k.pateUnknown) notes.push("「仮(パテ未入力)」:パテの1袋あたりのカロリーが未入力のため、パテの分は入っていません(「フード」タブで入力)");
+  if (k.unknown && !k.pateUnknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
   if (k.est) notes.push("「推定」:目分量のぶんは、いつもの量で換算したカロリーです");
   if (!tg) notes.push("目安は、「猫」タブで体重を記録すると出ます");
   else if (tg.vet) notes.push("目安は獣医さんに聞いた値です"); else notes.push("目安は体重から計算した「推定」です");
