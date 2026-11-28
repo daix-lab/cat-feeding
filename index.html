@@ -18,8 +18,17 @@
   <h1>🐱 ごはん記録</h1>
   <button id="btnSettings" class="ghost" type="button">⚙ 設定</button>
 </header>
+<div id="syncLine" class="sync" hidden></div>
 
-<main id="mainView">
+<section id="gateView" class="gate">
+  <div class="card">
+    <p id="gateMsg" class="gate-msg">読み込み中です…</p>
+    <button id="btnLogin" class="primary wide" type="button" hidden>Google でログイン</button>
+    <button id="btnLogoutGate" class="outline" type="button" hidden>別のアカウントでログインし直す</button>
+  </div>
+</section>
+
+<main id="mainView" hidden>
 
   <section class="card" id="todayCard">
     <div class="card-title">今日の量</div>
@@ -97,9 +106,22 @@
     </label>
   </div>
 
+  <div class="card" id="accountCard" hidden>
+    <div class="card-title">共有</div>
+    <p class="note">記録はインターネット上(Firebase)に保存され、登録した2人のスマホで同じ記録を見られます。電波がないときに記録しても、つながったときに自動で送ります。</p>
+    <p id="accountLine" class="note"></p>
+    <button id="btnLogout" class="outline" type="button">ログアウト</button>
+  </div>
+
+  <div class="card" id="v1Card" hidden>
+    <div class="card-title">このスマホの前の記録</div>
+    <p class="note">このスマホには、共有を始める前の記録が残っています。下のボタンで、いまの記録に移せます(前の記録はスマホの中にも残ります)。</p>
+    <button id="btnMoveV1" class="outline" type="button">前の記録を移す</button>
+  </div>
+
   <div class="card">
     <div class="card-title">バックアップ</div>
-    <p class="note">記録はこのスマホのブラウザの中だけに保存されています。ブラウザの履歴を消すと消えてしまうので、ときどき書き出しておくと安心です。</p>
+    <p class="note">念のため、ときどき書き出しておくと安心です。読み込むと、いまの記録がバックアップの内容に置き換わります。</p>
     <button id="btnExport" class="outline" type="button">バックアップを書き出す</button>
     <button id="btnImport" class="outline" type="button">バックアップを読み込む</button>
     <input id="fileImport" type="file" accept=".json,application/json" hidden>
@@ -121,6 +143,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js"></script>
+<script src="firebase-config.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

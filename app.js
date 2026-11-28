@@ -1,61 +1,63 @@
-"use strict";
-/* ごはん記録:保存はこのブラウザの localStorage だけ。量は「12分の1袋」の整数で持つ */
+/* ごはん記録。記録は「できごと」の並び(store.js が保存・共有する)。
+   在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
+   できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on} */
+import { createStore } from "./store.js";
+
 const U = 12;
-const KEY = "catFeeding.v1";
-const DEFAULTS = () => ({
-  settings: { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80 }, // price は仮の値
-  logs: [],          // {id, t(ms), u(12分の1袋), d(在庫から実際に引いた量), c(その分の円), parts([量,値段]の並び)}
-  stock: 0,          // 12分の1袋
-  stockSet: false,   // 在庫を一度でも入力したか
-  lots: [],          // 在庫の中身 {u(12分の1袋), p(1袋の値段)}。先に買った袋から使う
-  rewardDays: {},    // {"2026-11-28": true}
-  nextId: 1
-});
+const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
+const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80 }; // price は仮の値
 
-let state = load();
+let events = [];
+let rawSettingsCache = null;
+let state = derive([], null);
+let store = null;
+let status = { state: "loading" };
 
-function load() {
-  const base = DEFAULTS();
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return normalize(JSON.parse(raw));
-  } catch (e) { /* 読めなければ初期値 */ }
-  return base;
+function normSettings(o) {
+  const s = Object.assign({}, DEFAULT_SETTINGS, o || {});
+  for (const k of Object.keys(DEFAULT_SETTINGS)) { s[k] = Number(s[k]); if (!isFinite(s[k])) s[k] = DEFAULT_SETTINGS[k]; }
+  return s;
 }
-function normalize(o) {
-  const b = DEFAULTS();
-  if (!o || typeof o !== "object") return b;
-  const s = Object.assign({}, b.settings, o.settings || {});
-  for (const k of Object.keys(b.settings)) {
-    s[k] = Number(s[k]);
-    if (!isFinite(s[k])) s[k] = b.settings[k];
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- できごとから今の状態を計算 ---------- */
+function derive(list, rawSettings) {
+  const settings = normSettings(rawSettings);
+  const ev = list.filter(e => e && isFinite(e.t)).slice()
+    .sort((a, b) => a.t - b.t || String(a.id).localeCompare(String(b.id)));
+  let stock = 0, stockSet = false, lots = [];
+  const logs = [], rewardDays = {};
+  // 先に買った袋から使う。使った分の円を返す(足りない分は「いつもの値段」で計算)
+  const take = u => {
+    let need = u, cost = 0;
+    while (need > 0 && lots.length) {
+      const lot = lots[0], t = Math.min(need, lot.u);
+      cost += t / U * lot.p; lot.u -= t; need -= t;
+      if (!lot.u) lots.shift();
+    }
+    return { used: u - need, cost: cost + need / U * settings.price };
+  };
+  for (const e of ev) {
+    if (e.k === "f" && e.u > 0) {
+      const r = take(e.u); stock -= r.used;
+      logs.push({ id: e.id, t: e.t, u: e.u, c: isFinite(e.c) ? e.c : r.cost, raw: e });
+    } else if (e.k === "b" && e.u > 0) {
+      lots.push({ u: e.u, p: Number(e.p) || settings.price }); stock += e.u; stockSet = true;
+    } else if (e.k === "r" && e.u >= 0) {
+      const diff = e.u - stock;
+      if (diff < 0) take(-diff); else if (diff > 0) lots.push({ u: diff, p: settings.price });
+      stock = e.u; stockSet = true;
+    } else if (e.k === "s" && Array.isArray(e.lots)) {
+      lots = e.lots.filter(x => x && x.u > 0).map(x => ({ u: Math.round(x.u), p: Number(x.p) || settings.price }));
+      stock = lots.reduce((a, x) => a + x.u, 0); stockSet = e.set !== false;
+    } else if (e.k === "w" && e.day) {
+      if (e.on) rewardDays[e.day] = true; else delete rewardDays[e.day];
+    }
   }
-  b.settings = s;
-  b.logs = (Array.isArray(o.logs) ? o.logs : [])
-    .filter(l => l && isFinite(l.t) && isFinite(l.u))
-    .map(l => {
-      const x = { id: l.id, t: Number(l.t), u: Math.round(l.u), d: isFinite(l.d) ? Math.round(l.d) : Math.round(l.u) };
-      if (isFinite(l.c)) x.c = Number(l.c);
-      if (Array.isArray(l.parts)) x.parts = l.parts.filter(q => Array.isArray(q) && q[0] > 0 && isFinite(q[1])).map(q => [Math.round(q[0]), Number(q[1])]);
-      return x;
-    });
-  let maxId = 0;
-  b.logs.forEach(l => { if (!isFinite(l.id)) l.id = 0; maxId = Math.max(maxId, l.id); });
-  b.logs.forEach(l => { if (!l.id) l.id = ++maxId; });
-  b.stock = Math.max(0, Math.round(Number(o.stock) || 0));
-  b.stockSet = !!o.stockSet;
-  b.lots = (Array.isArray(o.lots) ? o.lots : []).filter(x => x && x.u > 0 && isFinite(x.p)).map(x => ({ u: Math.round(x.u), p: Number(x.p) }));
-  let sumLots = b.lots.reduce((a, x) => a + x.u, 0);
-  if (sumLots < b.stock) b.lots.push({ u: b.stock - sumLots, p: b.settings.price });
-  else while (sumLots > b.stock && b.lots.length) { const x = b.lots[0], c = Math.min(x.u, sumLots - b.stock); x.u -= c; sumLots -= c; if (!x.u) b.lots.shift(); }
-  b.rewardDays = (o.rewardDays && typeof o.rewardDays === "object") ? o.rewardDays : {};
-  b.nextId = Math.max(maxId + 1, Number(o.nextId) || 1);
-  return b;
+  return { settings, logs, stock, stockSet, lots, rewardDays };
 }
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch (e) { toast("保存できませんでした(ブラウザの設定を確認してください)"); }
-}
+function refresh() { state = derive(events, rawSettingsCache); render(); }
 
 /* ---------- 表示用の計算 ---------- */
 const $ = id => document.getElementById(id);
@@ -97,8 +99,39 @@ function shiftKey(key, delta) {
 }
 const trim = n => String(Math.round(n * 10) / 10);
 
+/* ---------- 画面の切り替え(ログイン・読み込み中・本体) ---------- */
+function showView() {
+  const s = status.state;
+  const main = s === "ready";
+  if (!main && !$("settingsView").hidden) $("settingsView").hidden = true;
+  const inSettings = !$("settingsView").hidden;
+  $("gateView").hidden = main;
+  $("mainView").hidden = !main || inSettings;
+  $("btnSettings").hidden = !main || inSettings;
+  $("btnLogin").hidden = s !== "signedOut";
+  $("btnLogoutGate").hidden = s !== "denied";
+  const msg = {
+    loading: "読み込み中です…",
+    signedOut: "Google でログインしてください。\n使えるのは、登録した2人だけです。",
+    denied: "このアカウント(" + (status.email || "") + ")では使えません。\n登録した Google アカウントでログインし直してください。",
+    error: status.msg || "うまく動きませんでした"
+  }[s] || "";
+  $("gateMsg").textContent = (status.msg && s === "signedOut" ? status.msg + "\n" : "") + msg;
+  // 共有の状態
+  const sy = $("syncLine");
+  if (main && status.mode === "fire") {
+    sy.hidden = false;
+    sy.textContent = status.pending ? "⏳ まだ送れていない記録があります(つながると自動で送ります)" : (status.offline ? "📴 オフライン(前に読んだ記録を表示中)" : "☁ 共有中");
+    sy.className = "sync" + (status.pending ? " wait" : "");
+  } else sy.hidden = true;
+  $("accountCard").hidden = status.mode !== "fire";
+  $("accountLine").textContent = status.email ? "ログイン中:" + status.email : "";
+}
+
 /* ---------- 画面の描画 ---------- */
 function render() {
+  showView();
+  if (status.state !== "ready") return;
   const now = Date.now();
   const today = dayKey(now);
   const totals = dayTotals();
@@ -138,13 +171,12 @@ function render() {
   }
 
   // 在庫
-  const stockBags = state.stock;
   if (!state.stockSet) {
     $("stockLine").textContent = "在庫 まだ未入力";
     $("stockNote").textContent = "「在庫を数え直す」で、いまある袋の数を入れてください。";
   } else {
     const days = limitUnits() ? state.stock / limitUnits() : 0;
-    $("stockLine").textContent = "在庫 あと" + fmtBag(stockBags) + "(約" + trim(days) + "日分)";
+    $("stockLine").textContent = "在庫 あと" + fmtBag(state.stock) + "(約" + trim(days) + "日分)";
     $("stockNote").textContent = "ごはんを記録すると自動で減ります(1日 " + fmtBag(limitUnits()) + " で計算)。";
   }
 
@@ -162,7 +194,7 @@ function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m +
 
 function renderLast(now) {
   if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; $("lastSub").textContent = ""; return; }
-  const last = state.logs.reduce((a, b) => (b.t >= a.t ? b : a));
+  const last = state.logs[state.logs.length - 1];
   const min = Math.floor((now - last.t) / 60000);
   let ago;
   if (min < 1) ago = "たった今";
@@ -199,41 +231,22 @@ function renderHistory(today, totals) {
   // 今月
   const ym = today.slice(0, 7);
   let over = 0, sumC = 0;
-  for (const k of Object.keys(totals)) {
-    if (k.startsWith(ym) && totals[k] > dayLimit(k)) over++;
-  }
-  for (const l of state.logs) if (dayKey(l.t).startsWith(ym)) sumC += logCost(l);
+  for (const k of Object.keys(totals)) if (k.startsWith(ym) && totals[k] > dayLimit(k)) over++;
+  for (const l of state.logs) if (dayKey(l.t).startsWith(ym)) sumC += l.c;
   const rewards = Object.keys(state.rewardDays).filter(k => k.startsWith(ym) && state.rewardDays[k]).length;
   $("statOver").textContent = over;
   $("statReward").textContent = rewards;
-  if (sumC > 0 || state.settings.price > 0) {
-    $("statCost").textContent = Math.round(sumC).toLocaleString("ja-JP");
-    $("statCostUnit").textContent = "円";
-    $("statCostLabel").textContent = "今月のコスト";
-  } else {
-    $("statCost").textContent = "—"; $("statCostUnit").textContent = "";
-    $("statCostLabel").textContent = "今月のコスト(値段を設定)";
-  }
+  $("statCost").textContent = Math.round(sumC).toLocaleString("ja-JP");
+  $("statCostUnit").textContent = "円";
+  $("statCostLabel").textContent = "今月のコスト";
 }
 
 /* ---------- 操作 ---------- */
-// 先に買った袋から使う。使った分の円と内訳を返す(足りない分は「いつもの値段」で計算)
-function takeLots(u) {
-  let need = u, cost = 0; const parts = [];
-  while (need > 0 && state.lots.length) {
-    const lot = state.lots[0], t = Math.min(need, lot.u);
-    parts.push([t, lot.p]); cost += t / U * lot.p; lot.u -= t; need -= t;
-    if (!lot.u) state.lots.shift();
-  }
-  return { d: u - need, cost: cost + need / U * state.settings.price, parts };
-}
-const logCost = l => isFinite(l.c) ? l.c : l.u / U * state.settings.price;
+// 画面にはすぐ出し、保存・共有は store に任せる(共有の返事が来たら置き換わる)
+function addEvent(e) { events.push(e); refresh(); store.add(e); }
+
 function record(u) {
-  const r = takeLots(u);
-  const d = r.d;
-  state.logs.push({ id: state.nextId++, t: Date.now(), u, d, c: r.cost, parts: r.parts });
-  state.stock -= d;
-  save(); render();
+  addEvent({ id: newId(), k: "f", t: Date.now(), u });
   if (navigator.vibrate) navigator.vibrate(30);
   const today = dayKey(Date.now());
   const used = dayTotals()[today] || 0;
@@ -241,24 +254,23 @@ function record(u) {
 }
 function undo() {
   if (!state.logs.length) { toast("取り消せる記録がありません"); return; }
-  let idx = 0;
-  state.logs.forEach((l, i) => { if (l.t >= state.logs[idx].t) idx = i; });
-  const [l] = state.logs.splice(idx, 1);
-  state.stock += l.d;
-  if (l.parts && l.parts.length) l.parts.slice().reverse().forEach(q => state.lots.unshift({ u: q[0], p: q[1] }));
-  else if (l.d > 0) state.lots.unshift({ u: l.d, p: state.settings.price });
-  save(); render();
-  toast(fmtBag(l.u) + " の記録を取り消しました");
+  const last = state.logs[state.logs.length - 1];
+  events = events.filter(e => e !== last.raw); refresh();
+  store.remove(last.raw);
+  toast(fmtBag(last.u) + " の記録を取り消しました");
 }
 function buy(bags, price) {
-  const u = toUnits(bags);
-  state.stock += u; state.stockSet = true; state.settings.price = price;
-  state.lots.push({ u, p: price });
-  save(); render(); toast(bags + "袋(1袋 " + price + "円)買い足しました");
+  saveSettings(Object.assign({}, state.settings, { price }));
+  addEvent({ id: newId(), k: "b", t: Date.now(), u: toUnits(bags), p: price });
+  toast(bags + "袋(1袋 " + price + "円)買い足しました");
 }
 function askBuy(bags) {
-  askNumber(bags + "袋 買いました", "1袋の値段(円・小数第二位まで)", state.settings.price, "0.01", p => { p = Math.round(p * 100) / 100; if (p > 0) buy(bags, p); else toast("値段を入れてください"); });
+  askNumber(bags + "袋 買いました", "1袋の値段(円・小数第二位まで)", state.settings.price, "0.01", p => {
+    p = Math.round(p * 100) / 100;
+    if (p > 0) buy(bags, p); else toast("値段を入れてください");
+  });
 }
+function saveSettings(s) { rawSettingsCache = s; refresh(); store.saveSettings(s); }
 
 let toastTimer;
 function toast(msg) {
@@ -285,17 +297,18 @@ function askNumber(title, label, value, step, onOk) {
   inp.focus(); inp.select();
 }
 
-/* ---------- 設定・バックアップ ---------- */
+/* ---------- 設定・バックアップ・前の版の記録 ---------- */
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
   $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = s.price;
+  $("v1Card").hidden = !hasV1();
 }
 function bindSetting(id, key, min) {
   $(id).addEventListener("change", e => {
     const v = parseFloat(e.target.value);
     if (!isFinite(v) || v < min) { fillSettings(); toast("正しい数字を入れてください"); return; }
-    state.settings[key] = key === "price" ? Math.round(v * 100) / 100 : v; save(); render();
+    saveSettings(Object.assign({}, state.settings, { [key]: key === "price" ? Math.round(v * 100) / 100 : v }));
   });
 }
 function showSettings(on) {
@@ -304,7 +317,8 @@ function showSettings(on) {
   window.scrollTo(0, 0);
 }
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: "cat-feeding", version: 1, exportedAt: new Date().toISOString(), data: state }, null, 1)], { type: "application/json" });
+  const out = { app: "cat-feeding", version: 2, exportedAt: new Date().toISOString(), settings: state.settings, events: events.map(e => Object.assign({}, e)) };
+  const blob = new Blob([JSON.stringify(out, null, 1)], { type: "application/json" });
   const n = new Date();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -313,39 +327,80 @@ function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast("バックアップを書き出しました");
 }
+
+// 前の版(このスマホだけ)の記録 → できごとの並び
+function convertV1(d) {
+  const settings = normSettings(d.settings);
+  const list = [];
+  (Array.isArray(d.logs) ? d.logs : []).forEach(l => {
+    if (!l || !isFinite(l.t) || !(l.u > 0)) return;
+    const e = { id: "v1-" + l.id + "-" + l.t, k: "f", t: Number(l.t), u: Math.round(l.u) };
+    if (isFinite(l.c)) e.c = Number(l.c);
+    list.push(e);
+  });
+  Object.keys(d.rewardDays || {}).forEach(day => { if (d.rewardDays[day]) list.push({ id: "v1-w-" + day, k: "w", t: keyToDate(day).getTime(), day, on: true }); });
+  if (d.stockSet) {
+    const stock = Math.max(0, Math.round(Number(d.stock) || 0));
+    let lots = (Array.isArray(d.lots) ? d.lots : []).filter(x => x && x.u > 0 && isFinite(x.p)).map(x => ({ u: Math.round(x.u), p: Number(x.p) }));
+    if (lots.reduce((a, x) => a + x.u, 0) !== stock) lots = stock ? [{ u: stock, p: settings.price }] : [];
+    const lastT = list.reduce((m, e) => Math.max(m, e.t), 0);
+    list.push({ id: "v1-s", k: "s", t: Math.max(Date.now(), lastT + 1), lots, set: true });
+  }
+  return { events: list, settings };
+}
+function readV1() { try { const raw = localStorage.getItem(V1KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+function hasV1() {
+  let moved = false; try { moved = !!localStorage.getItem(MIGRATED); } catch (e) { /* なし */ }
+  const d = readV1();
+  return !moved && !!d && ((Array.isArray(d.logs) && d.logs.length > 0) || !!d.stockSet);
+}
+async function replaceWith(conv, question) {
+  if (events.length && !confirm(question)) return false;
+  try {
+    await store.replaceAll(conv.events, conv.settings);
+    rawSettingsCache = conv.settings; events = conv.events.slice(); refresh(); fillSettings();
+    return true;
+  } catch (e) { toast("置き換えられませんでした(ネットにつないでもう一度)"); return false; }
+}
+async function moveV1() {
+  const d = readV1(); if (!d) return;
+  const where = store.mode === "fire" ? "共有の記録" : "いまの記録";
+  const ok = await replaceWith(convertV1(d), where + "を、このスマホの前の記録で置き換えます。よろしいですか?");
+  if (ok) { try { localStorage.setItem(MIGRATED, new Date().toISOString()); } catch (e) { /* なし */ } fillSettings(); toast("前の記録を移しました"); }
+}
 function importBackup(file) {
   const r = new FileReader();
-  r.onload = () => {
+  r.onload = async () => {
+    let conv;
     try {
       const o = JSON.parse(r.result);
-      const data = o && o.data ? o.data : o;
-      if (!data || !Array.isArray(data.logs) || !data.settings) throw new Error("形式が違います");
-      if (!confirm("いまの記録を、バックアップの内容で置き換えます。よろしいですか?")) return;
-      state = normalize(data); save(); fillSettings(); render();
-      toast("バックアップを読み込みました");
-    } catch (e) { toast("読み込めませんでした(ファイルを確認してください)"); }
+      if (o && o.version === 2 && Array.isArray(o.events)) conv = { events: o.events, settings: normSettings(o.settings) };
+      else {
+        const d = o && o.data ? o.data : o;
+        if (!d || !Array.isArray(d.logs) || !d.settings) throw new Error("形式が違います");
+        conv = convertV1(d);
+      }
+    } catch (e) { toast("読み込めませんでした(ファイルを確認してください)"); return; }
+    const where = store.mode === "fire" ? "共有の記録" : "いまの記録";
+    if (await replaceWith(conv, where + "を、バックアップの内容で置き換えます。よろしいですか?")) toast("バックアップを読み込みました");
   };
   r.readAsText(file);
 }
 
 /* ---------- 起動 ---------- */
-function init() {
+async function init() {
   const sel = $("setCutoff");
   for (let h = 0; h < 24; h++) { const o = document.createElement("option"); o.value = h; o.textContent = h + "時"; sel.appendChild(o); }
   document.querySelectorAll(".rec").forEach(b => b.addEventListener("click", () => record(Number(b.dataset.u))));
   document.querySelectorAll(".buy[data-n]").forEach(b => b.addEventListener("click", () => askBuy(Number(b.dataset.n))));
   $("btnBuyOther").addEventListener("click", () => askNumber("バラで買った数", "買った袋の数", "", "1", v => { if (v > 0) askBuy(v); }));
   $("btnRecount").addEventListener("click", () => askNumber("在庫を数え直す", "いま実際にある袋の数", state.stockSet ? trim(state.stock / U) : "", "any", v => {
-    const nu = toUnits(v), diff = nu - state.stock;
-    if (diff < 0) takeLots(-diff); else if (diff > 0) state.lots.push({ u: diff, p: state.settings.price });
-    state.stock = nu; state.stockSet = true; save(); render(); toast("在庫を " + fmtBag(state.stock) + " にしました");
+    addEvent({ id: newId(), k: "r", t: Date.now(), u: toUnits(v) }); toast("在庫を " + fmtBag(toUnits(v)) + " にしました");
   }));
   $("btnUndo").addEventListener("click", undo);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {
-    const k = dayKey(Date.now());
-    if (e.target.checked) state.rewardDays[k] = true; else delete state.rewardDays[k];
-    save(); render();
+    addEvent({ id: newId(), k: "w", t: Date.now(), day: dayKey(Date.now()), on: e.target.checked });
   });
   $("btnSettings").addEventListener("click", () => showSettings(true));
   $("btnBack").addEventListener("click", () => showSettings(false));
@@ -354,8 +409,16 @@ function init() {
   $("btnExport").addEventListener("click", exportBackup);
   $("btnImport").addEventListener("click", () => $("fileImport").click());
   $("fileImport").addEventListener("change", e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ""; });
+  $("btnMoveV1").addEventListener("click", moveV1);
+  $("btnLogin").addEventListener("click", () => store && store.login());
+  $("btnLogoutGate").addEventListener("click", () => store && store.logout());
+  $("btnLogout").addEventListener("click", () => { if (confirm("ログアウトしますか?")) store.logout(); });
 
-  render();
+  showView();
+  store = await createStore(
+    (list, s) => { events = list; rawSettingsCache = s; refresh(); if (!$("settingsView").hidden) fillSettings(); },
+    st => { status = st; render(); }
+  );
   setInterval(render, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

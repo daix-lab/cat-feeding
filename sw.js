@@ -1,6 +1,6 @@
 // オフラインでも開けるようにする(ネットがあれば最新を取り、なければ保存済みを使う)
-const CACHE = "cat-feeding-v1";
-const FILES = ["./", "index.html", "style.css", "app.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
+const CACHE = "cat-feeding-v2";
+const FILES = ["./", "index.html", "style.css", "app.js", "store.js", "firebase-config.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -10,6 +10,9 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
+  // 保存するのは、このアプリのファイルと Firebase の部品(gstatic)だけ。記録のやりとり・ログインは触らない
+  const host = new URL(e.request.url).host;
+  if (host !== location.host && host !== "www.gstatic.com") return;
   e.respondWith(
     fetch(e.request).then(res => {
       const copy = res.clone();
