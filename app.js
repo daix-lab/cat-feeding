@@ -2,7 +2,7 @@
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウエットを食べた{f,g,m(w=計量 e=目分量)}
-   db=ドライを買った{f,g,p,shop}(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
+   db=ドライを買った{f,g,p,shop}(t は購入日時を入れられる)(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n}
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
    cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
@@ -422,20 +422,24 @@ function askOldStock() {
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
   });
 }
-function buy(bags, price, shop) {
+// 購入日時の入力(datetime-local の形)と、その読み取り。空や不正なら「いま」
+function localDT(ms) { const d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function readDT(s) { const ms = s ? new Date(s).getTime() : NaN; return isFinite(ms) ? Math.min(ms, Date.now()) : Date.now(); }
+function buy(bags, price, shop, when) {
   saveSettings(Object.assign({}, state.settings, { price }));
-  const e = { id: newId(), k: "b", t: Date.now(), u: toUnits(bags), p: price };
+  const e = { id: newId(), k: "b", t: when || Date.now(), u: toUnits(bags), p: price };
   if (shop) e.shop = shop;
   addEvent(e);
   toast(bags + "袋(1袋 " + fmtPrice(price) + "円)買い足しました");
 }
 function askBuy(bags) {
   askForm(bags + "袋 買いました", [
-    { name: "p", label: "1袋の値段(円・小数第二位まで)", type: "number", step: "0.01", value: fmtPrice(state.settings.price), required: true },
-    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() }
+    { name: "p", label: "1袋の値段(税込・円・小数第二位まで)", type: "number", step: "0.01", value: fmtPrice(state.settings.price), required: true },
+    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("b"), list: shopList() },
+    { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) }
   ], v => {
     const p = Math.round(v.p * 100) / 100;
-    if (p > 0) buy(bags, p, v.shop && v.shop.trim()); else toast("値段を入れてください");
+    if (p > 0) buy(bags, p, v.shop && v.shop.trim(), readDT(v.when)); else toast("値段を入れてください");
   });
 }
 function saveSettings(s) { rawSettingsCache = s; refresh(); store.saveSettings(s); }
@@ -682,11 +686,12 @@ function askDryBuy(fid) {
   if (!f.gPerBag) { toast("先に「フード」タブで1袋のg数を登録してください"); return; }
   askForm(f.name + " を買った", [
     { name: "n", label: "買った袋の数", type: "number", step: "any", value: 1, required: true },
-    { name: "p", label: "1袋の値段(円)", type: "number", step: "0.01", value: f.price ? fmtPrice(f.price) : "" },
-    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("db", fid), list: shopList() }
+    { name: "p", label: "1袋の値段(税込・円)", type: "number", step: "0.01", value: f.price ? fmtPrice(f.price) : "" },
+    { name: "shop", label: "購入先(任意)", type: "text", value: lastShop("db", fid), list: shopList() },
+    { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) }
   ], v => {
     if (!(v.n > 0)) { toast("袋の数を入れてください"); return; }
-    const e = { id: newId(), k: "db", t: Date.now(), f: fid, g: Math.round(v.n * f.gPerBag * 10) / 10 };
+    const e = { id: newId(), k: "db", t: readDT(v.when), f: fid, g: Math.round(v.n * f.gPerBag * 10) / 10 };
     if (v.p > 0) e.p = Math.round(v.p * 100) / 100;
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     addEvent(e); toast(f.name + " " + trim(v.n) + "袋(" + fmtG(e.g) + "g)を足しました");
@@ -768,7 +773,7 @@ function renderFoods() {
       if (f.analysis) { dt.appendChild(h("div", "memo-lab", "成分")); dt.appendChild(h("div", "memo-val", f.analysis)); }
       c.appendChild(dt);
     }
-    if (f.type === "pate") c.appendChild(h("p", "note", "今の「ごはん記録・在庫・コスト」とつながっています(パテのカロリーは1袋あたりのkcalで計算)。"));
+    if (f.type === "pate") c.appendChild(h("p", "note", "今の「ナギのごはん記録・在庫・コスト」とつながっています(パテのカロリーは1袋あたりのkcalで計算)。"));
     if (f.type !== "treat" && !f.kcalBag) c.appendChild(h("p", "note warn-note", "1袋あたりのカロリーは、公式サイトの値を見て入力してください。入力するまで「仮」です。"));
     if (f.type === "treat" && !f.kcalUse) c.appendChild(h("p", "note warn-note", "1回あたりのカロリーを入力するまで「仮」です。"));
     const eb = h("button", "outline small", "編集"); eb.type = "button"; eb.addEventListener("click", () => askFood(f));
@@ -857,10 +862,10 @@ function renderHistTab() {
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
 const EV_TEXT = {
   f: e => "パテ " + fmtBag(e.u),
-  b: e => "パテを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円)" : "") + (e.shop ? "・" + e.shop : ""),
+  b: e => "パテを買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   r: e => "パテの在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
-  db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g" + (e.shop ? "・" + e.shop : ""),
+  db: e => fname(e.f) + " を買った " + fmtG(e.g) + "g" + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   dr: e => fname(e.f) + " の在庫を数え直し " + fmtG(e.g) + "g",
   tr: e => fname(e.f) + " " + (e.n || 1) + "回",
   wt: e => "体重 " + fmtKg(e.w) + "(" + (Array.isArray(e.rows) && e.rows.length > 1 ? e.rows.length + "回の平均" : "抱っこ−人だけ") + ")",
