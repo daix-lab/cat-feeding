@@ -248,7 +248,6 @@ function allEntries() {
 }
 function renderLast(now) {
   const all = allEntries();
-  $("lastChips").hidden = !all.length;
   $("lastDay").hidden = !all.length;
   if (!all.length) { $("lastTime").textContent = "前回 まだ記録がありません"; return; }
   const last = all[all.length - 1];
@@ -259,15 +258,14 @@ function renderLast(now) {
   else if (min < 1440) ago = Math.floor(min / 60) + "時間前";
   else ago = Math.floor(min / 1440) + "日前";
   $("lastTime").textContent = "前回 " + ago;
-  const d = new Date(last.t);
-  $("btnEditTime").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " ✎";
-  $("lastAmt").textContent = (last.kind === "pate" ? "" : (last.name ? last.name + " " : "")) + last.amt;
   // 1日の履歴(パテ・ドライ・ウエット・おやつ。いちばん新しい記録の日ぶん。前回=いちばん新しい記録は太字)
   const key = dayKey(all[all.length - 1].t), day = all.filter(x => dayKey(x.t) === key);
   const KIND = { pate: "パテ", dry: "ドライ", wet: "ウエット", treat: "おやつ" };
   const box = $("lastDay"); box.innerHTML = "";
   const head = document.createElement("div"); head.className = "lastday-head";
-  head.textContent = key === dayKey(now) ? "今日の記録" : keyLabel(key) + " の記録";
+  const hl = document.createElement("span"); hl.textContent = key === dayKey(now) ? "今日の記録" : keyLabel(key) + " の記録";
+  const hh = document.createElement("span"); hh.textContent = "行を押すと時刻を直せます";
+  head.append(hl, hh);
   box.appendChild(head);
   day.forEach(x => {
     const dt = new Date(x.t), row = document.createElement("div");
@@ -276,7 +274,9 @@ function renderLast(now) {
     const kd = document.createElement("span"); kd.className = "ld-kind ld-" + x.kind; kd.textContent = KIND[x.kind];
     const nm = document.createElement("span"); nm.className = "ld-name"; nm.textContent = x.name;
     const am = document.createElement("span"); am.className = "ld-amt"; am.textContent = x.amt;
-    row.append(tm, kd, nm, am);
+    const pen = document.createElement("span"); pen.className = "ld-pen"; pen.textContent = "✎";
+    row.append(tm, kd, nm, am, pen);
+    row.addEventListener("click", () => editLastTime(x));
     box.appendChild(row);
   });
 }
@@ -343,11 +343,10 @@ function undoTreat() {
   toast((f ? f.name + " " : "") + last.n + "個 の記録を取り消しました");
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
-function editLastTime() {
-  const all = allEntries(); if (!all.length) return;
-  const last = all[all.length - 1];
+function editLastTime(entry) {
+  const last = entry;
   const d = new Date(last.t);
-  askTime("前回の時刻を直す", (last.name ? last.name + " " : "") + last.amt + " をあげた時刻", pad(d.getHours()) + ":" + pad(d.getMinutes()), v => {
+  askTime("時刻を直す", (last.name ? last.name + " " : "") + last.amt + " をあげた時刻", pad(d.getHours()) + ":" + pad(d.getMinutes()), v => {
     const [h, m] = v.split(":").map(Number);
     const n = new Date(last.t); n.setHours(h, m, 0, 0);
     if (n.getTime() > Date.now()) n.setDate(n.getDate() - 1);
@@ -1595,7 +1594,6 @@ async function init() {
   }));
   $("btnUndo").addEventListener("click", undo);
   $("btnUndoTreat").addEventListener("click", undoTreat);
-  $("btnEditTime").addEventListener("click", editLastTime);
   $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {

@@ -279,3 +279,7 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .sync { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sync.bad { color: #c4231a; }
 .sync-btn { flex: none; min-height: 36px; border: 1px solid #b8a68a; background: #fff; color: #5a4630; border-radius: 10px; font-size: 13px; font-weight: 700; padding: 0 12px; }
+
+.lastday-row { cursor: pointer; }
+.ld-pen { flex: none; color: #b39a78; font-size: 14px; }
+.lastday-head { display: flex; justify-content: space-between; }
