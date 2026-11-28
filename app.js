@@ -193,6 +193,7 @@ function addLi(ul, text) { const li = document.createElement("li"); li.textConte
 function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m + "月" + d + "日"; }
 
 function renderLast(now) {
+  $("btnEditTime").hidden = !state.logs.length;
   if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; $("lastSub").textContent = ""; return; }
   const last = state.logs[state.logs.length - 1];
   const min = Math.floor((now - last.t) / 60000);
@@ -259,6 +260,21 @@ function undo() {
   store.remove(last.raw);
   toast(fmtBag(last.u) + " の記録を取り消しました");
 }
+// 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
+function editLastTime() {
+  if (!state.logs.length) return;
+  const last = state.logs[state.logs.length - 1];
+  const d = new Date(last.t);
+  askTime("前回の時刻を直す", fmtBag(last.u) + " をあげた時刻", pad(d.getHours()) + ":" + pad(d.getMinutes()), v => {
+    const [h, m] = v.split(":").map(Number);
+    const n = new Date(last.t); n.setHours(h, m, 0, 0);
+    if (n.getTime() > Date.now()) n.setDate(n.getDate() - 1);
+    const ne = Object.assign({}, last.raw, { t: n.getTime() });
+    events = events.filter(e => e !== last.raw); events.push(ne); refresh();
+    store.remove(last.raw); store.add(ne);
+    toast("時刻を " + n.getHours() + ":" + pad(n.getMinutes()) + " に直しました");
+  });
+}
 function buy(bags, price) {
   saveSettings(Object.assign({}, state.settings, { price }));
   addEvent({ id: newId(), k: "b", t: Date.now(), u: toUnits(bags), p: price });
@@ -295,6 +311,20 @@ function askNumber(title, label, value, step, onOk) {
   dlg.returnValue = "cancel";
   dlg.showModal();
   inp.focus(); inp.select();
+}
+
+// 時刻を入れる小さな画面
+function askTime(title, label, value, onOk) {
+  $("dlgTitle").textContent = title;
+  const lab = $("dlgLabel"); lab.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = "time"; inp.value = value; inp.required = true;
+  lab.appendChild(inp);
+  const dlg = $("dlg");
+  dlg.onclose = () => { if (dlg.returnValue === "ok") { if (/^\d{1,2}:\d{2}/.test(inp.value)) onOk(inp.value); else toast("時刻を入れてください"); } };
+  dlg.returnValue = "cancel";
+  dlg.showModal();
+  inp.focus();
 }
 
 /* ---------- 設定・バックアップ・前の版の記録 ---------- */
@@ -398,6 +428,7 @@ async function init() {
     addEvent({ id: newId(), k: "r", t: Date.now(), u: toUnits(v) }); toast("在庫を " + fmtBag(toUnits(v)) + " にしました");
   }));
   $("btnUndo").addEventListener("click", undo);
+  $("btnEditTime").addEventListener("click", editLastTime);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {
     addEvent({ id: newId(), k: "w", t: Date.now(), day: dayKey(Date.now()), on: e.target.checked });
