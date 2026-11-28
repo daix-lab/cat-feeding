@@ -240,6 +240,7 @@ function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m +
 
 function renderLast(now) {
   $("lastChips").hidden = !state.logs.length;
+  $("lastDay").hidden = !state.logs.length;
   if (!state.logs.length) { $("lastTime").textContent = "前回 まだ記録がありません"; return; }
   const last = state.logs[state.logs.length - 1];
   const min = Math.floor((now - last.t) / 60000);
@@ -252,6 +253,18 @@ function renderLast(now) {
   const d = new Date(last.t);
   $("btnEditTime").textContent = d.getHours() + ":" + pad(d.getMinutes()) + " ✎";
   $("lastAmt").textContent = fmtBag(last.u);
+  // 1日の履歴(前回の記録の日ぶん。前回は太字)
+  const key = dayKey(last.t), day = state.logs.filter(l => dayKey(l.t) === key);
+  const box = $("lastDay"); box.innerHTML = "";
+  const head = document.createElement("div"); head.className = "lastday-head";
+  head.textContent = key === dayKey(now) ? "今日の記録" : keyLabel(key) + " の記録";
+  box.appendChild(head);
+  day.forEach(l => {
+    const dt = new Date(l.t), row = document.createElement("div");
+    row.className = "lastday-row" + (l === last ? " is-last" : "");
+    row.textContent = dt.getHours() + ":" + pad(dt.getMinutes()) + "  " + fmtBag(l.u);
+    box.appendChild(row);
+  });
 }
 
 function renderHistory(today, totals) {

@@ -131,6 +131,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #f1e6d3; color: #3b2a1a; font-size: 18px; font-weight: 800; border: 0; }
 .chip-time { background: #fff3dc; border: 2px solid #f59e0b; }
 .chip-time:active { background: #fde7b8; }
+.lastday { margin-top: 10px; border-top: 1px solid #eadfcc; padding-top: 8px; }
+.lastday-head { font-size: 13px; color: #7a6650; margin-bottom: 4px; }
+.lastday-row { font-size: 16px; padding: 3px 0; color: #5a4630; }
+.lastday-row.is-last { font-weight: 800; color: #3b2a1a; }
 #stockNote { white-space: nowrap; font-size: min(13px, 3.1vw); }
 
 /* ---- タブ・フード・ドライ・おやつ・履歴(2026-11-28 追加) ---- */
