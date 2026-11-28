@@ -232,6 +232,12 @@ function render() {
     $("stockNote").textContent = "ごはんを記録すると自動で減ります(1日 " + fmtBag(limitUnits()) + " で計算)。";
   }
 
+  // いまの袋の残り(在庫の合計を1袋=12で割った余り。在庫が合っている前提の計算)
+  const openRem = state.stockSet && state.stock > 0 ? state.stock % U : 0;
+  $("openBagLine").textContent = openRem ? "いまの袋 あと" + fmtBag(openRem) + "(開けている袋の残り)" : "";
+  $("btnOpenRest").hidden = !openRem;
+  $("btnOpenRest").dataset.u = openRem;
+  $("btnOpenRest").textContent = "いまの袋の残りを全部 " + (openRem ? fmtBag(openRem) : "");
   $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
 
   renderKcal(today);
@@ -1608,6 +1614,7 @@ async function init() {
   }));
   $("btnUndo").addEventListener("click", undo);
   $("btnUndoTreat").addEventListener("click", undoTreat);
+  $("btnOpenRest").addEventListener("click", () => { const u = Number($("btnOpenRest").dataset.u); if (u > 0) record(u); });
   $("btnOldStock").addEventListener("click", askOldStock);
   $("dlgCancel").addEventListener("click", () => $("dlg").close("cancel"));
   $("reward").addEventListener("change", e => {

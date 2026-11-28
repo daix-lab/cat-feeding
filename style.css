@@ -300,3 +300,10 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 
 .remain-hint { font-size: 12px; color: #5a4630; }
 .remain-hint:empty { display: none; }
+
+/* いまの袋の残り(2026-11-28) */
+.open-bag { font-size: 15px; font-weight: 800; color: #854f0b; margin-top: 2px; }
+.open-bag:empty { display: none; }
+.open-rest { width: 100%; margin-top: 16px; min-height: 52px; border: 2px solid #f59e0b; border-radius: 16px; background: #fff3dc; color: #854f0b; font-size: 17px; font-weight: 800; box-shadow: 0 4px 0 #e0a14a; }
+.open-rest[hidden] { display: none; }
+.open-rest:active { transform: translateY(3px); box-shadow: 0 1px 0 #e0a14a; }
