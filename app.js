@@ -211,7 +211,7 @@ function render() {
   if (remain > 0) {
     let r = remain; const parts = [];
     [12, 6, 4, 3].forEach(b => { let c = 0; while (r >= b) { r -= b; c++; } if (c) parts.push(fmtBag(b) + (c > 1 ? "×" + c : "")); });
-    hint = parts.length ? "ボタンなら " + parts.join(" + ") + (r > 0 ? "(あと" + fmtBag(r) + "は残ります)" : "") : "あと" + fmtBag(r) + "(ボタンより少なめです)";
+    hint = parts.length ? "ボタンなら " + parts.join(" + ") + (r > 0 ? "(端数の " + fmtBag(r) + " ぶんはボタンなし)" : "") : "あと" + fmtBag(r) + "(ボタンより少なめです)";
   }
   $("remainHint").textContent = hint;
   $("meterFill").style.width = Math.min(100, lim ? used / lim * 100 : 0) + "%";
@@ -254,7 +254,11 @@ function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m +
 function renderOpenRest(rem) {
   const box = $("openRestBox"); box.innerHTML = "";
   box.hidden = !rem; if (!rem) return;
-  box.appendChild(h("div", "open-rest-title", "いま開けている袋に " + fmtBag(rem) + " 残っています。使い切って次の袋に替えるとき(1回で記録します)"));
+  const head = h("div", "open-rest-head");
+  head.appendChild(h("div", "open-rest-title", "いま開けている袋の残り " + fmtBag(rem)));
+  const fix = h("button", "undo-mini", "ちがう?直す"); fix.type = "button"; fix.addEventListener("click", askOpenBag);
+  head.appendChild(fix); box.appendChild(head);
+  box.appendChild(h("div", "open-rest-sub", "使い切って次の袋に替えるとき、下を1回押します"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
@@ -266,6 +270,15 @@ function renderOpenRest(rem) {
   mk("残りだけ", rem);
   [3, 4, 6].forEach(x => { if (state.stock >= rem + x) mk("残り + " + fmtBag(x), rem + x); }); // 次の袋がある分だけ
   box.appendChild(grid);
+}
+// いま開けている袋の残りを、実際に合わせて直す(袋の数はそのまま、端数だけ置き換える)
+function askOpenBag() {
+  const whole = Math.floor(state.stock / U) * U, cur = state.stock - whole;
+  const opts = []; for (let i = 0; i < U; i++) opts.push([String(i), i ? fmtBag(i) : "ほぼ空(0)"]);
+  askForm("いま開けている袋の残り", [
+    { name: "u", label: "実際の残り", type: "select", options: opts, value: String(cur) },
+    { type: "note", help: "ほかの袋(未開封)の数は変えません。計算上の残りがずれていたときに直します。" }
+  ], v => { const u = Number(v.u); addEvent({ id: newId(), k: "r", t: Date.now(), u: whole + u }); toast("いまの袋の残りを " + (u ? fmtBag(u) : "ほぼ空") + " にしました"); });
 }
 // 食べたものの全記録(パテ・ドライ・ウエット・おやつ)を時刻順に。raw は元のできごと
 function allEntries() {
