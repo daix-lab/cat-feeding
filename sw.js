@@ -1,5 +1,5 @@
 // オフラインでも開けるようにする(ネットがあれば最新を取り、なければ保存済みを使う)
-const CACHE = "cat-feeding-v2";
+const CACHE = "cat-feeding-v3";
 const FILES = ["./", "index.html", "style.css", "app.js", "store.js", "firebase-config.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -14,7 +14,7 @@ self.addEventListener("fetch", e => {
   const host = new URL(e.request.url).host;
   if (host !== location.host && host !== "www.gstatic.com") return;
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, { cache: "no-cache" }).then(res => { // ブラウザの古い控えを使わず、毎回最新か確かめる(版が混ざらないように)
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return res;
