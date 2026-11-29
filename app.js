@@ -29,12 +29,20 @@ function normSettings(o) {
   return s;
 }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// 以前からある在庫(front)は、購入日(t)ではなく「足した時刻」に在庫へ入れる。購入日が昔でも、そのあとの「在庫を数え直す」で消えないように(2026-11-29)
+// 足した時刻は at。前の版で足したものは at が無いので、記録の番号(id の先頭8文字=作った時刻)から読む
+function addedAt(e) {
+  if (isFinite(e.at)) return e.at;
+  const ms = parseInt(String(e.id || "").slice(0, 8), 36);
+  return ms > 1.6e12 && ms < Date.now() + 864e5 ? Math.max(ms, e.t) : e.t;
+}
+const orderT = e => e.k === "b" && e.front ? addedAt(e) : e.t;
 
 /* ---------- できごとから今の状態を計算 ---------- */
 function derive(list, rawSettings) {
   const settings = normSettings(rawSettings);
   const ev = list.filter(e => e && isFinite(e.t)).slice()
-    .sort((a, b) => a.t - b.t || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => orderT(a) - orderT(b) || String(a.id).localeCompare(String(b.id)));
   let stock = 0, stockSet = false, lots = [];
   const logs = [], rewardDays = {};
   const foodDefs = { pate: { fid: "pate", name: "カルカン やわらかパテ", type: "pate" } }, foodOrder = ["pate"];
@@ -228,10 +236,10 @@ function render() {
   $("openBagLine").textContent = state.stockSet ? "開けている袋の残り " + (openRem ? fmtBag(openRem) : "なし") : "";
   renderOpenRest(openRem);
   renderOldStock();
-  // 値段ごとの内訳。同じ値段・同じ購入先の袋は1つにまとめ、値段が1種類だけなら出さない(2026-11-29)
+  // 袋の残り(古い袋から使う順)。同じ値段はまとめ、1種類だけなら出さない(2026-11-29)
   const groups = [];
-  state.lots.forEach(l => { const g = groups.find(x => x.p === l.p && x.s === (l.s || "")); if (g) g.u += l.u; else groups.push({ p: l.p, s: l.s || "", u: l.u }); });
-  $("lotNote").textContent = new Set(groups.map(g => g.p)).size > 1 ? "値段ごとの内訳(上から先に使う計算)" + "\n" + groups.map(g => "・" + fmtPrice(g.p) + "円の袋 " + fmtBag(g.u) + (g.s ? "(" + g.s + ")" : "")).join("\n") : "";
+  state.lots.forEach(l => { const g = groups.find(x => x.p === l.p); if (g) { g.u += l.u; if (!g.s) g.s = l.s || ""; } else groups.push({ p: l.p, s: l.s || "", u: l.u }); }); // 同じ値段は1つに(購入先は分かるものを1つ出す)
+  $("lotNote").textContent = groups.length > 1 ? "袋の残り(古い袋から使います)" + "\n" + groups.map((g, i) => (i ? "・そのあと使う袋:" : "・いま使っている袋:") + "1袋 " + fmtPrice(g.p) + "円" + "\n" + "　残り " + fmtBag(g.u) + (g.s ? "(" + g.s + ")" : "")).join("\n") : "";
 
   renderKcal(today);
   renderAlerts();
@@ -416,7 +424,7 @@ function askOldStock() {
     const p = Math.round(v.p * 100) / 100;
     if (!(v.bags > 0)) { toast("袋の数を入れてください"); return; }
     if (!(p > 0)) { toast("値段を入れてください"); return; }
-    const e = { id: newId(), k: "b", t: readDT(v.when), u: toUnits(v.bags), p, front: true };
+    const e = { id: newId(), k: "b", t: readDT(v.when), u: toUnits(v.bags), p, front: true, at: Date.now() };
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     addEvent(e);
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
@@ -424,7 +432,7 @@ function askOldStock() {
 }
 // 買った記録・以前からある在庫を、あとから直す(同じ記録を置き換える。「いつもの値段」は変えない)(2026-11-29)
 function editBuy(e) {
-  const later = events.some(x => x && (x.k === "r" || x.k === "s") && x.t > e.t);
+  const later = events.some(x => x && (x.k === "r" || x.k === "s") && x.t > orderT(e));
   const fields = [
     { name: "bags", label: "袋の数", type: "number", step: "any", value: trim(e.u / U), required: true },
     { name: "p", label: "その1袋の値段(税込・円・小数第二位まで)", type: "number", step: "0.01", value: e.p ? fmtPrice(e.p) : fmtPrice(state.settings.price), required: true },
