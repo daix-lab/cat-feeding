@@ -138,6 +138,11 @@
     <p class="note">「仮」はカロリー未入力のフードを含む日、「推定」は目分量を含む日です。</p>
   </section>
   <section class="card">
+    <div class="card-title">月ごとの出費（買った金額・円）</div>
+    <div id="spendTable" class="ktable spend"></div>
+    <p class="note">買った記録の「1袋(個)の値段×数」と、通院の費用の合計です。値段を入れていない買い物は入りません。以前からある在庫は、購入日の月に入れています。</p>
+  </section>
+  <section class="card">
     <div class="card-title">最近の記録（新しい順）</div>
     <div id="evList" class="evlist"></div>
   </section>
@@ -186,6 +191,13 @@
     </label>
   </div>
 
+  <div class="card">
+    <div class="card-title">このスマホ</div>
+    <label class="field">記録する人の呼び名<small>入れると、記録に名前が付き、「前回」に「だれがあげたか」が出ます(このスマホだけの設定。10文字まで)</small>
+      <input id="setMe" type="text" maxlength="10" placeholder="例:パパ・ママ">
+    </label>
+  </div>
+
   <div class="card" id="accountCard" hidden>
     <div class="card-title">共有</div>
     <p class="note">記録はインターネット上(Firebase)に保存され、登録した2人のスマホで同じ記録を見られます。電波がないときに記録しても、つながったときに自動で送ります。</p>
@@ -202,6 +214,7 @@
   <div class="card">
     <div class="card-title">バックアップ</div>
     <p class="note">念のため、ときどき書き出しておくと安心です。読み込むと、いまの記録がバックアップの内容に置き換わります。</p>
+    <p id="backupLine" class="note"></p>
     <button id="btnExport" class="outline" type="button">バックアップを書き出す</button>
     <button id="btnImport" class="outline" type="button">バックアップを読み込む</button>
     <input id="fileImport" type="file" accept=".json,application/json" hidden>

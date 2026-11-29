@@ -6,13 +6,18 @@
    (猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
    cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
-   fd には数え方 unit("個"のとき)、購入日 bought("YYYY-MM-DD")、成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る */
+   fd には数え方 unit("個"のとき)、購入日 bought("YYYY-MM-DD")、成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る
+   どの記録にも by(記録した人の呼び名・設定で入れたときだけ)が入ることがある(2026-11-29) */
 import { createStore } from "./store.js";
 
 const U = 12;
 const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
 const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
-const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4 }; // price は仮の値
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4, lastBackup: 0 }; // price は仮の値。lastBackup=最後にバックアップを書き出した時刻(2人で共有)
+const MEKEY = "catFeeding.me";          // このスマホで記録する人の呼び名(スマホごと)
+const BACKUP_DAYS = 30;                 // バックアップの声かけを出す日数
+const APPETITE_RATIO = 0.7;             // 食欲の知らせ:いつもの何割より少ないと知らせるか(目安・仮)
+function myName() { try { return (localStorage.getItem(MEKEY) || "").trim(); } catch (e) { return ""; } }
 
 let events = [];
 let offlineSince = null, lastSyncAt = null; // 保存先の最新の記録を、まだ受け取れていない時刻/最後に最新だと確かめた時刻
@@ -315,7 +320,10 @@ function renderLast(now) {
   else if (min < 60) ago = min + "分前";
   else if (min < 1440) ago = Math.floor(min / 60) + "時間前";
   else ago = Math.floor(min / 1440) + "日前";
+  // 2回あげてしまわないように、時刻とだれがあげたかも出す(2026-11-29)
+  const lt = new Date(last.t), who = last.raw && last.raw.by;
   $("lastTime").textContent = "前回 " + ago;
+  $("lastTime").appendChild(h("small", "last-who", lt.getHours() + ":" + pad(lt.getMinutes()) + (who ? "・" + who + "があげた" : "")));
   // 1日の履歴(パテ・ドライ・ウェット・おやつ。いちばん新しい記録の日ぶん。前回=いちばん新しい記録は太字)
   const key = dayKey(all[all.length - 1].t), day = all.filter(x => dayKey(x.t) === key);
   const KIND = { pate: "ウェット", dry: "ドライ", wet: "ウェット", treat: "おやつ" };
@@ -376,7 +384,8 @@ function renderHistory(today, totals) {
 
 /* ---------- 操作 ---------- */
 // 画面にはすぐ出し、保存・共有は store に任せる(共有の返事が来たら置き換わる)
-function addEvent(e) { events.push(e); refresh(); store.add(e); }
+// by=記録した人の呼び名(設定で入れたときだけ。2人で使うので「だれがあげたか」を出すため。2026-11-29)
+function addEvent(e) { const me = myName(); if (me && !e.by) e.by = me; events.push(e); refresh(); store.add(e); }
 
 function record(u) {
   addEvent({ id: newId(), k: "f", t: Date.now(), u });
@@ -642,7 +651,29 @@ function alertLines() {
     const i = dryInfo(f, Date.now());
     if (i.alert) L.push(f.name + "の在庫が残り約" + Math.ceil(i.days) + "日分です(推定)。買い足してください");
   }
-  return L.concat(prevAlertLines(), allergyAlertLines());
+  return L.concat(appetiteAlertLines(), prevAlertLines(), allergyAlertLines(), backupAlertLines());
+}
+// 食欲の知らせ:きのう・おとといの2日とも、その前の7日の平均の7割(目安・仮)より少ないとき(2026-11-29)
+// 量はカロリーで比べる(カロリー未入力のフードは入らないが、毎日同じように入らないので比べられる)。前の7日のうち記録がある日が5日未満なら出さない
+function appetiteAlertLines() {
+  const today = dayKey(Date.now());
+  const kc = k => kcalOfDay(k).total;
+  const base = [];
+  for (let i = 3; i <= 9; i++) { const v = kc(shiftKey(today, -i)); if (v > 0) base.push(v); }
+  if (base.length < 5) return [];
+  const avg = base.reduce((a, x) => a + x, 0) / base.length;
+  const d1 = kc(shiftKey(today, -1)), d2 = kc(shiftKey(today, -2));
+  if (!(avg > 0) || d1 >= avg * APPETITE_RATIO || d2 >= avg * APPETITE_RATIO) return [];
+  const pct = v => Math.round(v / avg * 10);
+  return ["食べた量が2日続けて少なめです(きのう いつもの約" + pct(d1) + "割・おととい 約" + pct(d2) + "割)。記録のし忘れでなければ、様子を見て、続くようなら病院へ"];
+}
+// バックアップの声かけ:最後に書き出してから30日たったら(書き出した時刻は2人で共有)(2026-11-29)
+function backupAlertLines() {
+  if (!events.length) return [];
+  const last = state.settings.lastBackup;
+  if (!last) return ["バックアップをまだ書き出していません(⚙設定 →「バックアップを書き出す」)"];
+  const d = Math.floor((Date.now() - last) / 864e5);
+  return d >= BACKUP_DAYS ? ["バックアップを最後に書き出してから" + d + "日たちました(⚙設定 →「バックアップを書き出す」)"] : [];
 }
 function renderAlerts() {
   const L = alertLines(), al = $("alert");
@@ -861,6 +892,19 @@ function renderFoods() {
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1回あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
+    // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
+    const sp = shopPrices(f);
+    if (sp.length) {
+      c.appendChild(h("div", "memo-lab", "店ごとの値段(1" + f.unit + "の平均・税込)"));
+      sp.forEach((g, i) => {
+        const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", g.shop));
+        const md = new Date(g.last), v = h("span", "food-val", fmtPrice(g.avg) + "円");
+        if (sp.length > 1 && i === 0) v.appendChild(h("span", "cheap", "いちばん安い"));
+        v.appendChild(h("small", "shop-sub", g.n + "回買った・最後 " + (md.getMonth() + 1) + "/" + md.getDate()));
+        r.appendChild(v);
+        c.appendChild(r);
+      });
+    }
     const nl2 = NUTR.filter(n => f.n && f.n[n.k] != null).map(n => n.name + " " + f.n[n.k] + "%");
     if (f.ingredients || f.analysis || nl2.length) {
       const dt = h("details", "food-detail"); dt.appendChild(h("summary", null, "原材料・成分"));
@@ -876,6 +920,58 @@ function renderFoods() {
     c.appendChild(eb);
     box.appendChild(c);
   }
+}
+// 買った記録を {shop, p(1袋(個)の値段), q(袋(個)の数), t, amt(払った円)} の形に。パテ=b(以前からある在庫も)・ドライ/ウェット=db・おやつ=tb
+function buyRows(fid) {
+  const out = [];
+  for (const e of events) {
+    if (!e || !isFinite(e.t)) continue;
+    let q = null;
+    if (fid === "pate" && e.k === "b" && e.u > 0) q = e.u / U;
+    else if (e.k === "db" && e.f === fid && e.g > 0) { const f = state.foodMap[fid]; q = f && f.gPerBag ? e.g / f.gPerBag : null; }
+    else if (e.k === "tb" && e.f === fid) q = Number(e.n) > 0 ? Number(e.n) : 1;
+    if (q === null) continue;
+    const p = Number(e.p) > 0 ? Number(e.p) : null;
+    out.push({ shop: e.shop || "", p, q, t: e.t, amt: p ? p * q : 0 });
+  }
+  return out;
+}
+// 店ごとの1袋(個)の平均の値段(買った数で重みづけ)。安い順
+function shopPrices(f) {
+  const by = {};
+  buyRows(f.fid).forEach(r => {
+    if (!r.shop || !r.p) return;
+    const g = by[r.shop] = by[r.shop] || { shop: r.shop, sum: 0, q: 0, n: 0, last: 0 };
+    g.sum += r.p * r.q; g.q += r.q; g.n++; g.last = Math.max(g.last, r.t);
+  });
+  return Object.values(by).map(g => Object.assign(g, { avg: g.sum / g.q })).sort((a, b) => a.avg - b.avg);
+}
+// 月ごとの出費(買った金額。値段を入れていない買い物は入らない)(2026-11-29)
+function renderSpend() {
+  const t = $("spendTable"); t.innerHTML = "";
+  const now = new Date(), months = [];
+  for (let i = 0; i < 6; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + "-" + pad(d.getMonth() + 1)); }
+  const sum = {}; months.forEach(m => sum[m] = { wet: 0, dry: 0, treat: 0, vet: 0 });
+  const ym = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+  const col = f => f.type === "pate" || f.type === "wet" ? "wet" : f.type === "dry" ? "dry" : "treat";
+  const fids = Object.keys(state.foodMap);
+  events.forEach(e => { if (e && (e.k === "db" || e.k === "tb") && e.f && !fids.includes(e.f)) fids.push(e.f); }); // 消したフードの買い物も入れる
+  fids.forEach(fid => {
+    const f = state.foodMap[fid] || { type: (events.find(e => e && e.f === fid && e.k === "tb") ? "treat" : "dry") };
+    buyRows(fid).forEach(r => { const s = sum[ym(r.t)]; if (s) s[col(f)] += r.amt; });
+  });
+  events.forEach(e => { if (e && e.k === "vt" && Number(e.cost) > 0) { const s = sum[ym(e.t)]; if (s) s.vet += Number(e.cost); } });
+  const head = h("div", "krow khead");
+  ["月", "ウェット", "ドライ", "おやつ", "通院", "合計"].forEach(x => head.appendChild(h("span", null, x)));
+  t.appendChild(head);
+  const yen = n => Math.round(n).toLocaleString("ja-JP");
+  months.forEach(m => {
+    const s = sum[m], row = h("div", "krow");
+    row.appendChild(h("span", null, Number(m.slice(5)) + "月"));
+    ["wet", "dry", "treat", "vet"].forEach(k => row.appendChild(h("span", null, yen(s[k]))));
+    const tot = h("span", "ktot", yen(s.wet + s.dry + s.treat + s.vet)); tot.appendChild(h("small", "kunit", "円"));
+    row.appendChild(tot); t.appendChild(row);
+  });
 }
 function askFood(f) {
   if (f) return askFoodFields(f.type, f);
@@ -953,6 +1049,7 @@ function renderHistTab() {
     row.appendChild(kc(c.total, "ktot", c.unknown ? "仮" : c.est ? "推定" : ""));
     t.appendChild(row);
   }
+  renderSpend();
   const L = $("evList"); L.innerHTML = "";
   const list = events.filter(e => e && isFinite(e.t) && EV_TEXT[e.k]).slice().sort((a, b) => b.t - a.t).slice(0, 40);
   if (!list.length) L.appendChild(h("p", "note", "まだ記録がありません"));
@@ -960,7 +1057,7 @@ function renderHistTab() {
     const row = h("div", "evrow");
     const d = new Date(e.t);
     row.appendChild(h("span", "evtime", (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + pad(d.getMinutes())));
-    row.appendChild(h("span", "evtext", EV_TEXT[e.k](e)));
+    row.appendChild(h("span", "evtext", EV_TEXT[e.k](e) + (e.by ? "(" + e.by + ")" : "")));
     const bs = h("span", "ev-btns");
     if (e.k === "b") { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e)); bs.appendChild(fx); }
     const b = h("button", "evdel", "削除"); b.type = "button";
@@ -1681,6 +1778,9 @@ function fillSettings() {
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
   $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = fmtPrice(s.price);
   $("v1Card").hidden = !hasV1();
+  $("setMe").value = myName();
+  const lb = s.lastBackup ? new Date(s.lastBackup) : null;
+  $("backupLine").textContent = lb ? "最後に書き出した日:" + lb.getFullYear() + "年" + (lb.getMonth() + 1) + "月" + lb.getDate() + "日(30日たつと、画面の上でお知らせします)" : "まだ書き出していません";
 }
 function bindSetting(id, key, min) {
   $(id).addEventListener("change", e => {
@@ -1703,6 +1803,7 @@ function exportBackup() {
   a.download = "ナギのごはん記録バックアップ_" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + ".json";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  saveSettings(Object.assign({}, state.settings, { lastBackup: Date.now() }));
   toast("バックアップを書き出しました");
 }
 
@@ -1785,6 +1886,11 @@ async function init() {
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
   bindSetting("setPrevAlert", "prevAlertDays", 0); bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
   bindSetting("setMeals", "meals", 1); bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
+  $("setMe").addEventListener("change", e => {
+    const v = e.target.value.trim().slice(0, 10);
+    try { if (v) localStorage.setItem(MEKEY, v); else localStorage.removeItem(MEKEY); } catch (er) { toast("保存できませんでした"); return; }
+    e.target.value = v; toast(v ? "呼び名を「" + v + "」にしました" : "呼び名を消しました");
+  });
   $("btnExport").addEventListener("click", exportBackup);
   $("btnImport").addEventListener("click", () => $("fileImport").click());
   $("fileImport").addEventListener("change", e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ""; });

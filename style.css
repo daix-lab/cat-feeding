@@ -52,6 +52,10 @@ small { font-size: .75em; }
 .switch:checked::after { left: 29px; }
 
 .last { font-size: 22px; font-weight: 700; }
+.shop-lab { white-space: nowrap; }
+.cheap { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #e6f4ea; color: #2e7d4f; font-size: 12px; font-weight: 700; }
+.shop-sub { display: block; font-size: 12px; font-weight: 600; color: #8a6a42; }
+.last-who { display: block; font-size: 14px; font-weight: 600; color: #8a6a42; margin-top: 2px; }
 
 /* 記録ボタン */
 .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -192,6 +196,7 @@ small { font-size: .75em; }
 .warn-note { color: #b26a00; }
 .ktable .krow { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr; gap: 4px; padding: 5px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; text-align: right; }
 .ktable .krow span:first-child { text-align: left; }
+.ktable.spend .krow { grid-template-columns: 0.8fr 1.1fr 1fr 1fr 1fr 1.3fr; gap: 3px; font-size: 13px; }
 .ktable .khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
 .ktot { font-weight: 800; }
 .kunit { font-size: 9px; font-weight: 600; color: #8a6a42; margin-left: 1px; }
