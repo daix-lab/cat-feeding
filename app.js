@@ -245,7 +245,9 @@ function render() {
     g.u += l.u;
     if (l.s) { if (!g.shops.includes(l.s)) g.shops.push(l.s); } else if (l.r) g.rec = true; else g.none = true;
   });
-  const shopText = g => g.shops.length ? g.shops.join("・") : g.rec && !g.none ? "数え直しで増えた分・購入先なし" : "購入先は未入力";
+  // 買った記録に購入先が無い袋(数え直しで増えた分も)は、フードタブで登録した購入先を出す(2026-11-29 ユーザー指示)
+  const pateShop = (state.foodMap.pate && state.foodMap.pate.shop) || "";
+  const shopText = g => g.shops.concat((g.rec || g.none) && pateShop && !g.shops.includes(pateShop) ? [pateShop] : []).join("・") || "購入先は未入力";
   $("lotNote").textContent = groups.length > 1 ? "袋の残り(古い袋から使います)" + "\n" + groups.map((g, i) => (i ? "・そのあと使う袋:" : "・いま使っている袋:") + "1袋 " + fmtPrice(g.p) + "円" + "\n" + "　残り " + fmtBag(g.u) + "(" + shopText(g) + ")").join("\n") : "";
 
   renderKcal(today);
