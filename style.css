@@ -348,3 +348,6 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 #lotNote { white-space: pre-line; } /* 値段ごとの内訳は1行に1つ(2026-11-29) */
 .old-shop { display: block; font-size: 12px; color: #8a6a42; }
 .pp { display: inline-block; } /* かっこの部分はひとかたまり(app.js の wrapParens。2026-11-29) */
+.bc-row { display: flex; align-items: baseline; gap: 10px; margin: 4px 0; }
+.bc-who { min-width: 4.5em; color: #8a6a42; font-size: 14px; font-weight: 700; }
+.bc-val { font-size: 20px; font-weight: 800; }

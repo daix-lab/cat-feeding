@@ -3,7 +3,7 @@
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウェットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(t は購入日時を入れられる)(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n} tb=おやつを買った{f,n,p,shop}(在庫は数えない)
-   (愛猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s}
+   (愛猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s,who(dr=獣医さん・us=私たち。無い記録は私たち)}
    (病院・予防)pv=予防・健診の項目{pid,name,last,every}(同じ pid は新しいものが勝つ・del で削除) vt=通院{hospital,what,memo,cost}
    cp には持病・薬・アレルギー・気になる原材料のメモ{disease,meds,allergy,watch}も入る
    fd には数え方 unit("個"のとき)、購入日 bought("YYYY-MM-DD")、成分の数字(100gあたり%)np=たんぱく質 nf=脂肪 nca=カルシウム nph=リン nna=ナトリウム nmg=マグネシウム ntau=タウリン も入る
@@ -100,7 +100,7 @@ function derive(list, rawSettings) {
     } else if (e.k === "wt" && isFinite(e.w) && e.w > 0) {
       weights.push({ id: e.id, t: e.t, w: Number(e.w), raw: e });
     } else if (e.k === "bc" && e.s >= 1 && e.s <= 9) {
-      bcs.push({ id: e.id, t: e.t, s: Number(e.s), raw: e });
+      bcs.push({ id: e.id, t: e.t, s: Number(e.s), who: e.who === "dr" ? "dr" : "us", raw: e }); // who=だれの評価か(dr=獣医さん・us=私たち。無い記録は私たち)
     } else if (e.k === "tr" && e.f) {
       treats.push({ id: e.id, t: e.t, f: e.f, n: Number(e.n) > 0 ? Number(e.n) : 1, raw: e });
     }
@@ -1127,7 +1127,7 @@ const EV_TEXT = {
   dr: e => fname(e.f) + " の在庫を数え直し " + gText(e.f, e.g),
   tr: e => fname(e.f) + " " + (e.n || 1) + "回",
   wt: e => "体重 " + fmtKg(e.w) + "(" + (Array.isArray(e.rows) && e.rows.length > 1 ? e.rows.length + "回の平均" : "抱っこ−人だけ") + ")",
-  bc: e => "体型の評価 " + e.s + " / 9",
+  bc: e => (e.who === "dr" ? "Dr.の評価 " : "私たちの評価 ") + e.s + " / 9",
   vt: e => "通院 " + (e.hospital || "") + (e.what ? "・" + e.what : "") + (e.cost > 0 ? "(" + Math.round(e.cost).toLocaleString("ja-JP") + "円)" : "")
 };
 
@@ -1322,10 +1322,17 @@ function renderCat() {
   box.appendChild(c);
   // 体型
   c = h("section", "card"); c.appendChild(h("div", "card-title", "体型の見た目評価(9段階)"));
-  const lb = state.bcs[state.bcs.length - 1];
-  c.appendChild(h("div", "wnow", lb ? lb.s + " / 9(" + keyLabel(dateStr(lb.t)) + ")" : "まだ記録がありません"));
+  [["dr", "Dr."], ["us", "私たち"]].forEach(([w, name]) => {
+    const lb = latestBcs(w);
+    const row = h("div", "bc-row");
+    row.appendChild(h("span", "bc-who", name));
+    row.appendChild(h("span", "bc-val", lb ? lb.s + " / 9(" + keyLabel(dateStr(lb.t)) + ")" : "まだ記録がありません"));
+    c.appendChild(row);
+  });
   c.appendChild(h("p", "note", "1=やせすぎ・5=理想・9=太りすぎ(目安)"));
-  b = h("button", "outline small", "＋ 体型を記録"); b.type = "button"; b.addEventListener("click", askBcs); c.appendChild(b);
+  [["dr", "＋ Dr.の評価を記録"], ["us", "＋ 私たちの評価を記録"]].forEach(([w, label]) => {
+    const b2 = h("button", "outline small", label); b2.type = "button"; b2.addEventListener("click", () => askBcs(w)); c.appendChild(b2);
+  });
   box.appendChild(c);
   miniList(c, ["bc"], 5);
   renderNutri(box);
@@ -1425,11 +1432,17 @@ function askWeight() {
     toast("体重 " + fmtKg(w) + (rows.length > 1 ? "(" + rows.length + "回の平均)" : "") + " を記録しました");
   });
 }
-function askBcs() {
-  askForm("体型の見た目評価", [
+// 体型の評価の最新。w を決めればその人の分、省くと「Dr.があればDr.、なければ私たち」
+function latestBcs(w) {
+  const list = w ? state.bcs.filter(x => x.who === w) : (state.bcs.some(x => x.who === "dr") ? state.bcs.filter(x => x.who === "dr") : state.bcs);
+  return list[list.length - 1];
+}
+function askBcs(who) {
+  const isDr = who === "dr";
+  askForm(isDr ? "体型の見た目評価(Dr.)" : "体型の見た目評価(私たち)", [
     { name: "date", label: "日付", type: "date", value: dateStr(Date.now()), required: true },
     { name: "s", label: "評価(1:やせすぎ 〜 5:理想 〜 9:太りすぎ)", type: "select", options: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, String(n)]), value: 5 }
-  ], v => { addEvent({ id: newId(), k: "bc", t: strToTs(v.date), s: Number(v.s) }); toast("体型 " + v.s + " / 9 を記録しました"); });
+  ], v => { addEvent({ id: newId(), k: "bc", t: strToTs(v.date), s: Number(v.s), who: isDr ? "dr" : "us" }); toast((isDr ? "Dr.の" : "私たちの") + "体型の評価 " + v.s + " / 9 を記録しました"); });
 }
 function askVetKcal() {
   const s = state.settings;
@@ -1563,10 +1576,10 @@ function ageMonths(birth) {
 const mid = r => Math.round((r[0] + r[1]) / 2 * 100) / 100;
 // 提案:{value, range, reason}。材料が足りなければ null
 function coefSuggestion() {
-  const c = state.cat, am = ageMonths(c.birth), lb = state.bcs[state.bcs.length - 1];
+  const c = state.cat, am = ageMonths(c.birth), lb = latestBcs();
   if (am !== null && am < AGE_ADULT_MONTHS) return { value: mid(COEF_KITTEN), range: COEF_KITTEN, reason: "1歳まで(成長期)。月齢が低いほど高めです" };
-  if (lb && lb.s >= BCS_HIGH) return { value: mid(COEF_DIET), range: COEF_DIET, reason: "体型の評価が" + lb.s + "(太りぎみ)のため、減量の目安です。急に減らさず、獣医さんの指示を優先してください" };
-  if (lb && lb.s <= BCS_LOW) return { value: mid(COEF_GAIN), range: COEF_GAIN, reason: "体型の評価が" + lb.s + "(やせぎみ)のため、増量の目安です。獣医さんの指示を優先してください" };
+  if (lb && lb.s >= BCS_HIGH) return { value: mid(COEF_DIET), range: COEF_DIET, reason: (lb.who === "dr" ? "Dr.の" : "私たちの") + "体型の評価が" + lb.s + "(太りぎみ)のため、減量の目安です。急に減らさず、獣医さんの指示を優先してください" };
+  if (lb && lb.s <= BCS_LOW) return { value: mid(COEF_GAIN), range: COEF_GAIN, reason: (lb.who === "dr" ? "Dr.の" : "私たちの") + "体型の評価が" + lb.s + "(やせぎみ)のため、増量の目安です。獣医さんの指示を優先してください" };
   if (am !== null && am >= AGE_SENIOR_MONTHS) return { value: mid(COEF_SENIOR), range: COEF_SENIOR, reason: "高齢(" + Math.floor(am / 12) + "歳)の目安です" };
   if (c.neut === "y") return { value: COEF_ADULT_NEUT, range: null, reason: "去勢・避妊済みの成猫の目安です" };
   if (c.neut === "n") return { value: COEF_ADULT_INTACT, range: null, reason: "去勢・避妊していない成猫の目安です" };
