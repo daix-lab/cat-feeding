@@ -379,7 +379,7 @@ function renderHistory(today, totals) {
   $("statReward").textContent = rewards;
   $("statCost").textContent = Math.round(sumC).toLocaleString("ja-JP");
   $("statCostUnit").textContent = "円";
-  $("statCostLabel").textContent = "今月のコスト";
+  $("statCostLabel").innerHTML = "今月の<br>コスト";
 }
 
 /* ---------- 操作 ---------- */
@@ -478,7 +478,7 @@ function renderOldStock() {
   const box = $("oldStockList"); box.innerHTML = "";
   const list = events.filter(e => e && e.k === "b" && e.front && isFinite(e.t)).sort((a, b) => a.t - b.t);
   if (!list.length) return;
-  box.appendChild(h("div", "old-head", "足した「以前からある在庫」(直す・削除ができます)"));
+  box.appendChild(h("div", "old-head", "足した「以前からある在庫」"));
   list.forEach(e => {
     const d = new Date(e.t), row = h("div", "old-row");
     const tx = h("span", null, (d.getMonth() + 1) + "/" + d.getDate() + " " + fmtBag(e.u) + "×" + fmtPrice(e.p) + "円");
@@ -556,6 +556,12 @@ const TYPE_LABEL = { pate: "ウェット", dry: "ドライ", wet: "ウェット"
 // フードの数え方(「袋」か「個」)。パテと、登録時に選ばなかったものは「袋」
 const unitOfFood = id => (state.foodMap[id] && state.foodMap[id].unit) || "袋";
 const isG = ty => ty === "dry" || ty === "wet"; // グラムで記録し、袋で在庫を持つ種類
+// 長い説明は「▸ くわしく」の中にしまう(押すと開く。2026-11-29 見やすさ)
+function more(box, title, lines) {
+  const d = h("details", "kdetail more"); d.appendChild(h("summary", null, title));
+  lines.forEach(t => d.appendChild(h("p", "note", t)));
+  box.appendChild(d);
+}
 function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const r0 = n => Math.round(n);
 const fmtG = g => String(Math.round(g * 10) / 10);
@@ -665,20 +671,31 @@ function appetiteAlertLines() {
   const d1 = kc(shiftKey(today, -1)), d2 = kc(shiftKey(today, -2));
   if (!(avg > 0) || d1 >= avg * APPETITE_RATIO || d2 >= avg * APPETITE_RATIO) return [];
   const pct = v => Math.round(v / avg * 10);
-  return ["食べた量が2日続けて少なめです(きのう いつもの約" + pct(d1) + "割・おととい 約" + pct(d2) + "割)。記録のし忘れでなければ、様子を見て、続くようなら病院へ"];
+  return ["2日続けて食べる量が少なめです(いつもの約" + pct(d1) + "割・" + pct(d2) + "割)。記録のし忘れでなく、続くようなら病院へ"];
 }
 // バックアップの声かけ:最後に書き出してから30日たったら(書き出した時刻は2人で共有)(2026-11-29)
 function backupAlertLines() {
   if (!events.length) return [];
   const last = state.settings.lastBackup;
-  if (!last) return ["バックアップをまだ書き出していません(⚙設定 →「バックアップを書き出す」)"];
+  if (!last) return ["バックアップがまだです(⚙設定から書き出せます)"];
   const d = Math.floor((Date.now() - last) / 864e5);
-  return d >= BACKUP_DAYS ? ["バックアップを最後に書き出してから" + d + "日たちました(⚙設定 →「バックアップを書き出す」)"] : [];
+  return d >= BACKUP_DAYS ? ["前のバックアップから" + d + "日たちました(⚙設定から書き出せます)"] : [];
 }
+// 赤い帯:押すとたためる。たたんだ中身を覚えておき、知らせの中身が変わったら、また開く(スマホごと。2026-11-29)
+const ALKEY = "catFeeding.alertFolded";
 function renderAlerts() {
   const L = alertLines(), al = $("alert");
   al.hidden = !L.length;
-  al.textContent = L.join("\n");
+  if (!L.length) return;
+  const key = L.join("|");
+  let folded = false; try { folded = localStorage.getItem(ALKEY) === key; } catch (e) { /* なし */ }
+  al.innerHTML = "";
+  al.classList.toggle("folded", folded);
+  const head = h("div", "alert-head", "⚠ お知らせ " + L.length + "件");
+  head.appendChild(h("span", "alert-tog", folded ? "▼ 開く" : "▲ たたむ"));
+  al.appendChild(head);
+  if (!folded) { const ul = h("ul", "alert-list"); L.forEach(x => ul.appendChild(h("li", null, x))); al.appendChild(ul); }
+  al.onclick = () => { try { if (folded) localStorage.removeItem(ALKEY); else localStorage.setItem(ALKEY, key); } catch (e) { /* なし */ } renderAlerts(); };
 }
 
 let dryKey = "";
@@ -724,9 +741,10 @@ function renderDry() {
     if (lf) lf.textContent = dryLeftText(f);
     const i = dryInfo(f, Date.now()), el = item.querySelector("[data-role=stock]");
     el.classList.toggle("warn", !!i.alert);
+    // 見やすさ:1行目に在庫とあと何日、2行目に平均(2026-11-29)
     if (!i.set) el.textContent = "在庫 まだ未入力(「在庫を数え直す」で入れる)";
-    else if (i.days === null) el.textContent = "在庫 " + stockText(f, i.g) + "(使った量の記録がまだ無いので、日数は出せません)";
-    else el.textContent = "在庫 " + stockText(f, i.g) + "(あと約" + trim(i.days) + "日分・推定。直近" + state.settings.avgDays + "日の平均 " + fmtG(i.avg) + "g/日)";
+    else if (i.days === null) el.textContent = "在庫 " + stockText(f, i.g) + "\n使った量の記録がたまると、あと何日分かが出ます";
+    else el.textContent = "在庫 " + stockText(f, i.g) + "(あと約" + trim(i.days) + "日分・推定)\n直近" + state.settings.avgDays + "日の平均 " + fmtG(i.avg) + "g/日";
   });
 }
 /* ドライの「今日あと何g」と「1日の適正量」(目安カロリーから、食べた分/パテの上限を引いて、ドライのgに直す) */
@@ -745,7 +763,7 @@ function dryLeftText(f) {
 function renderPlan() {
   const box = $("planBody"); box.innerHTML = "";
   const tg = targetKcal(), dries = state.foods.filter(f => f.type === "dry"), meals = state.settings.meals;
-  if (!tg) { box.appendChild(h("p", "note", "体重を記録すると、ここに1日のドライの目安量が出ます(猫タブ)。")); return; }
+  if (!tg) { box.appendChild(h("p", "note", "「猫」タブで体重を記録すると出ます。")); return; }
   if (!dries.length) { box.appendChild(h("p", "note", "ドライを「フード」タブで登録すると、目安量が出ます。")); return; }
   const lim = state.settings.limit, bagsList = [];
   for (let n = 1; n <= Math.floor(lim); n++) bagsList.push(n);
@@ -861,7 +879,7 @@ function renderFoods() {
   if (pend.length) {
     const pc = h("section", "card");
     pc.appendChild(h("div", "card-title", "教えてもらったデータを入れる"));
-    pc.appendChild(h("p", "note", pend.map(p => p.name).join("、") + " の、公式サイトの成分・原材料・カロリーを、まとめて入れます。キャネットの1袋あたりのカロリーは「約350kcal/100g × 2700g」で計算した値(推定)です。すでに入れた値段・購入先・いつもの量は消しません。"));
+    pc.appendChild(h("p", "note", pend.map(p => p.name).join("、") + "\nの公式サイトの成分・原材料・カロリーを、まとめて入れます。\nキャネットの1袋あたりのカロリーは「約350kcal/100g × 2700g」で計算した推定です。\n入れてある値段・購入先・いつもの量は消しません。"));
     const pb = h("button", "primary wide", "まとめて入れる"); pb.type = "button"; pb.addEventListener("click", applyPresets); pc.appendChild(pb);
     box.appendChild(pc);
   }
@@ -913,7 +931,7 @@ function renderFoods() {
       if (f.analysis) { dt.appendChild(h("div", "memo-lab", "成分")); dt.appendChild(h("div", "memo-val", f.analysis)); }
       c.appendChild(dt);
     }
-    if (f.type === "pate") c.appendChild(h("p", "note", "今の「ナギのごはん記録・在庫・コスト」とつながっています(カロリーは1袋あたりのkcalで計算)。"));
+    if (f.type === "pate") c.appendChild(h("p", "note", "今日タブの在庫・コストの計算とつながっています\n(カロリーは1袋あたりのkcalで計算)"));
     if (f.type !== "treat" && !f.kcalBag) c.appendChild(h("p", "note warn-note", "1" + f.unit + "あたりのカロリーは、公式サイトの値を見て入力してください。入力するまで「仮」です。"));
     if (f.type === "treat" && !f.kcalUse) c.appendChild(h("p", "note warn-note", "1回あたりのカロリーを入力するまで「仮」です。"));
     const eb = h("button", "outline small", "編集"); eb.type = "button"; eb.addEventListener("click", () => askFood(f));
@@ -1252,7 +1270,7 @@ function renderCat() {
     c.appendChild(h("div", "legend", "○ 1回ごとの体重　— 1週間の平均(緑の線)" + (Number(cat.goal) > 0 ? "　--- 目標体重" : "")));
     c.appendChild(h("div", "wchange", weightChange(now)));
   }
-  c.appendChild(h("p", "note", "測り方:人が猫を抱っこして乗り、人だけの体重を引いて計算します。体重計が" + s.scaleStep + "kgきざみのため、差には最大±" + s.scaleStep + "kgほどの誤差があります(推定)。"));
+  c.appendChild(h("p", "note", "測り方:抱っこの体重−人だけの体重\n誤差は最大±" + s.scaleStep + "kgほど(推定)。"));
   box.appendChild(c);
   miniList(c, ["wt"], 5);
   // 目安カロリー
@@ -1264,7 +1282,7 @@ function renderCat() {
   const calc = [];
   const cwv = currentWeight();
   if (cwv !== null) calc.push("計算:70 × 体重(" + fmtKg(cwv) + ")の0.75乗 × 係数(" + s.coef + ") = " + r0(70 * Math.pow(cwv, 0.75) * s.coef) + "kcal(推定)");
-  calc.push("係数の初期値は避妊・去勢済みの成猫の目安です(設定で変えられます)。");
+  calc.push("係数の初期値は、避妊・去勢済みの成猫の目安\n(設定で変えられます)");
   if (tg && tg.vet) calc.push("獣医さんに聞いた値を使っています。計算の値は使っていません。");
   c.appendChild(h("p", "note", calc.join("\n")));
   renderCoefBoxes(c);
@@ -1274,7 +1292,7 @@ function renderCat() {
   c = h("section", "card"); c.appendChild(h("div", "card-title", "体型の見た目評価(9段階)"));
   const lb = state.bcs[state.bcs.length - 1];
   c.appendChild(h("div", "wnow", lb ? lb.s + " / 9(" + keyLabel(dateStr(lb.t)) + ")" : "まだ記録がありません"));
-  c.appendChild(h("p", "note", "1がやせすぎ、9が太りすぎで、5が理想の目安です。"));
+  c.appendChild(h("p", "note", "1=やせすぎ・5=理想・9=太りすぎ(目安)"));
   b = h("button", "outline small", "＋ 体型を記録"); b.type = "button"; b.addEventListener("click", askBcs); c.appendChild(b);
   box.appendChild(c);
   miniList(c, ["bc"], 5);
@@ -1426,7 +1444,7 @@ function renderCare(box) {
     c.appendChild(item);
   });
   let b = h("button", "outline small", "＋ 項目を足す(その他)"); b.type = "button"; b.addEventListener("click", () => askPrev(null)); c.appendChild(b);
-  c.appendChild(h("p", "note", "次回の日の" + state.settings.prevAlertDays + "日前になると、画面の一番上に赤い帯で知らせます(日数は設定で変えられます)。"));
+  c.appendChild(h("p", "note", "次回の" + state.settings.prevAlertDays + "日前から、画面の上の赤い帯で知らせます\n(日数は設定で変えられます)"));
   box.appendChild(c);
   // 通院記録
   c = h("section", "card"); c.appendChild(h("div", "card-title", "通院記録(新しい順)"));
@@ -1528,11 +1546,11 @@ function coefFromData() {
   let first = null;
   const see = ts => { const k = dayKey(ts); if (first === null || k < first) first = k; };
   state.logs.forEach(l => see(l.t)); state.dryFeeds.forEach(d => see(d.t)); state.treats.forEach(x => see(x.t));
-  if (first === null) return { ok: false, msg: "ごはんの記録がたまると、実績から逆算できます(" + BACK_MIN_DAYS + "日ぶん以上)" };
+  if (first === null) return { ok: false, msg: "ごはんの記録が" + BACK_MIN_DAYS + "日ぶんたまると出ます" };
   const yesterday = shiftKey(today, -1);
   const span = Math.round((keyToDate(yesterday) - keyToDate(first)) / 86400000) + 1;
   const N = Math.min(BACK_MAX_DAYS, span);
-  if (N < BACK_MIN_DAYS) return { ok: false, msg: "記録があと" + (BACK_MIN_DAYS - N) + "日ぶんたまると、実績から逆算できます(今日の分は含みません)" };
+  if (N < BACK_MIN_DAYS) return { ok: false, msg: "記録があと" + (BACK_MIN_DAYS - N) + "日ぶんたまると出ます\n(今日の分は除く)" };
   let sum = 0, cnt = 0, unknownDays = 0;
   for (let i = 1; i <= N; i++) {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
@@ -1565,7 +1583,7 @@ function renderCoefBoxes(c) {
   };
   const sg = coefSuggestion();
   if (sg) mk("係数の提案(年齢・去勢・体型から)", ["提案 " + sg.value + (sg.range ? "(目安の幅 " + sg.range[0] + "〜" + sg.range[1] + ")" : "") + " / いま " + s.coef, sg.reason + "(提案です。自動では変えません)"], "この値にする(" + sg.value + ")", sg.value);
-  else mk("係数の提案(年齢・去勢・体型から)", ["基本情報の生年月日と、去勢・避妊の有無を入れると、提案が出ます"], null, null);
+  else mk("係数の提案(年齢・去勢・体型から)", ["生年月日と、去勢・避妊の有無を入れると出ます"], null, null);
   const d = coefFromData();
   if (!d.ok) mk("実績からの逆算(推定)", [d.msg], null, null);
   else mk("実績からの逆算(推定)", ["逆算した係数 " + d.value + " / いま " + s.coef,
@@ -1701,7 +1719,7 @@ function renderNutri(box) {
   const c = h("section", "card"); c.appendChild(h("div", "card-title", "栄養のチェック(推定)"));
   const r = nutrientReport();
   if (!r.ok) {
-    c.appendChild(h("p", "note", "直近" + NUTRI_DAYS + "日のごはんの記録が" + NUTRI_MIN_DAYS + "日ぶん以上(カロリーが入った日)たまると、ここに出ます。今は " + r.days + "日ぶんです(今日の分は含みません)。"));
+    c.appendChild(h("p", "note", "直近" + NUTRI_DAYS + "日の記録が" + NUTRI_MIN_DAYS + "日ぶんたまると出ます\n(今は " + r.days + "日ぶん・今日の分は除く)"));
   } else {
     c.appendChild(h("p", "note", "直近" + r.days + "日の平均です(今日の分は含みません)。フードの「成分の数字」と、食べた量から計算した推定です。"));
     r.rows.forEach(x => {
@@ -1724,8 +1742,12 @@ function renderNutri(box) {
     if (r.treatShare > 0.005) notes.push("おやつ(カロリーの約" + Math.round(r.treatShare * 100) + "%)は、成分の数字がないため、ここには含めていません。");
     if (notes.length) c.appendChild(h("p", "note", notes.join("\n")));
   }
-  c.appendChild(h("p", "note", "【見方】「不足ぎみ」は、ふつうの活動量の猫の最低の推奨量より少ない場合。「やや少ない」は、あまり動かない猫向けのより高い基準には届かない場合です。ここで調べている成分は、成猫の表に「最大」がないため、「多い」とは判定しません(Ca/P比とリンの注意だけ出します)。袋の成分は最低保証値や最大値のことが多く、実際の値とずれます。総合栄養食以外(一般食・おやつ)が多いと、不足が出やすくなります。持病がある場合は、獣医さんの指示を優先してください。"));
-  c.appendChild(h("p", "note", "【基準の出典】FEDIAF(欧州ペットフード工業会)「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」2025年9月版、表III-4b(成猫・1000kcal代謝エネルギーあたり)。日本の基準(AAFCO準拠)とは別の基準です。"));
+  more(c, "見方と基準の出典", [
+    "【見方】「不足ぎみ」は、ふつうの活動量の猫の最低の推奨量より少ない場合。「やや少ない」は、あまり動かない猫向けのより高い基準には届かない場合です。",
+    "ここで調べている成分は、成猫の表に「最大」がないため、「多い」とは判定しません(Ca/P比とリンの注意だけ出します)。",
+    "袋の成分は最低保証値や最大値のことが多く、実際の値とずれます。総合栄養食以外(一般食・おやつ)が多いと、不足が出やすくなります。",
+    "持病がある場合は、獣医さんの指示を優先してください。",
+    "【基準の出典】FEDIAF(欧州ペットフード工業会)「Nutritional Guidelines for Complete and Complementary Pet Food for Cats and Dogs」(日本語訳:猫と犬の総合栄養食・補助食の栄養ガイドライン)2025年9月版、表III-4b(成猫・1000kcal代謝エネルギーあたり)。日本の基準(AAFCO準拠)とは別の基準です。"]);
   box.appendChild(c);
 }
 
@@ -1752,7 +1774,7 @@ function allergyAlertLines() {
 function renderIngCheck(box) {
   const c = h("section", "card"); c.appendChild(h("div", "card-title", "原材料のチェック"));
   const al = splitWords(state.cat.allergy), wa = splitWords(state.cat.watch);
-  if (!al.length && !wa.length) c.appendChild(h("p", "note", "「持病・薬・アレルギーのメモ」の「アレルギー」「気になる原材料」を入れると、登録したフードの原材料と照らし合わせます。"));
+  if (!al.length && !wa.length) c.appendChild(h("p", "note", "アレルギー・気になる原材料を入れると、フードの原材料から探します。"));
   const part = (title, words, cls) => {
     if (!words.length) return;
     c.appendChild(h("div", "memo-lab", title));
@@ -1767,7 +1789,7 @@ function renderIngCheck(box) {
   part("気になる原材料", wa, "watch");
   const noIng = state.foods.filter(f => !f.ingredients).map(f => f.name);
   if (noIng.length && (al.length || wa.length)) c.appendChild(h("p", "note warn-note", "原材料が未入力のフード(チェックできません):" + noIng.join("、")));
-  c.appendChild(h("p", "note", "言葉が同じかどうかだけで調べます。「鶏」と「チキン」「家禽」のような言い換えは見つけられないので、原材料の言い方に合わせてメモに入れてください。"));
+  more(c, "調べ方", ["言葉が同じかどうかだけで調べます。", "「鶏」と「チキン」「家禽」のような言い換えは見つけられないので、原材料の言い方に合わせてメモに入れてください。"]);
   const b = h("button", "outline small", "アレルギー・気になる原材料を入れる"); b.type = "button"; b.addEventListener("click", askMemo); c.appendChild(b);
   box.appendChild(c);
 }

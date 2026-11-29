@@ -8,6 +8,9 @@ body {
   font-size: 16px;
   line-height: 1.5;
   padding-bottom: calc(40px + env(safe-area-inset-bottom));
+  /* 見やすさ(2026-11-29):言葉の途中で折り返さない(文節で折り返す)/最後の行に数文字だけ残らないようにする(Android の Chrome が対応) */
+  word-break: auto-phrase;
+  text-wrap: pretty;
 }
 main, #settingsView, .top, .gate, .sync { max-width: 520px; margin: 0 auto; padding: 0 14px; }
 [hidden] { display: none !important; }
@@ -16,9 +19,14 @@ main, #settingsView, .top, .gate, .sync { max-width: 520px; margin: 0 auto; padd
   position: sticky; top: 0; z-index: 20;
   background: #d92d20; color: #fff;
   font-weight: 700; font-size: 17px; text-align: center;
-  padding: 12px 14px;
+  padding: 10px 14px;
   box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  cursor: pointer;
 }
+.alert-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; max-width: 520px; margin: 0 auto; }
+.alert-tog { font-size: 13px; font-weight: 700; background: rgba(255,255,255,.2); border-radius: 10px; padding: 2px 10px; white-space: nowrap; }
+.alert-list { max-width: 520px; margin: 6px auto 0; padding-left: 1.2em; text-align: left; font-size: 15px; line-height: 1.45; }
+.alert-list li { margin: 4px 0; }
 
 .top { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; padding-bottom: 6px; }
 .top h1 { font-size: 20px; margin: 0; }
@@ -26,7 +34,7 @@ main, #settingsView, .top, .gate, .sync { max-width: 520px; margin: 0 auto; padd
 
 .card { background: #fff; border-radius: 18px; padding: 16px; margin: 12px 0; box-shadow: 0 1px 4px rgba(90,60,20,.12); }
 .card-title { font-size: 14px; font-weight: 700; color: #8a6a42; margin-bottom: 8px; }
-.note { font-size: 13px; color: #8a6a42; margin-top: 8px; }
+.note { font-size: 13px; color: #8a6a42; margin-top: 8px; white-space: pre-line; }
 small { font-size: .75em; }
 
 /* 今日の量 */
@@ -166,7 +174,7 @@ small { font-size: .75em; }
 .dry-item { padding: 12px 0; border-top: 1px dashed #e8d9bf; }
 .dry-item:first-child { border-top: 0; padding-top: 0; }
 .dry-name { font-size: 18px; font-weight: 800; }
-.dry-stock { font-size: 13px; color: #6b5338; margin: 2px 0 8px; }
+.dry-stock { font-size: 13px; color: #6b5338; margin: 2px 0 8px; white-space: pre-line; }
 .dry-stock.warn { color: #c4231a; font-weight: 700; }
 .dry-usual { width: 100%; min-height: 64px; border: 0; border-radius: 16px; background: #3f8f5a; color: #fff; font-size: 22px; font-weight: 800; box-shadow: 0 4px 0 #2c6a41; }
 .dry-usual small { font-size: 13px; }
@@ -201,8 +209,11 @@ small { font-size: .75em; }
 .ktot { font-weight: 800; }
 .kunit { font-size: 9px; font-weight: 600; color: #8a6a42; margin-left: 1px; }
 .ktag { display: block; font-size: 10px; font-weight: 700; color: #8a6a42; }
-.evrow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; }
-.evtime { color: #8a6a42; font-size: 12px; white-space: nowrap; }
+/* 記録の一覧:1行目に日時(小さく)、2行目に中身を横いっぱいに、ボタンは右(2026-11-29 見やすさ) */
+.evrow { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "time btn" "text btn"; column-gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; }
+.evtime { grid-area: time; color: #8a6a42; font-size: 12px; white-space: nowrap; }
+.evtext { grid-area: text; }
+.evrow > .ev-btns, .evrow > .evdel { grid-area: btn; }
 .evdel { min-height: 36px; border: 1px solid #d9c7a8; background: #fff; border-radius: 10px; color: #8a6a42; font-size: 13px; padding: 0 10px; }
 #dlg2 { max-height: 90vh; overflow-y: auto; }
 #dlg2 .dlg-btns { margin-top: 18px; }

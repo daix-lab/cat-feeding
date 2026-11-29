@@ -114,8 +114,8 @@
     <div id="chart" class="chart"></div>
     <div class="legend"><span class="dot ok"></span>上限以内 <span class="dot ng"></span>上限超え <span class="dash"></span>普段の上限</div>
     <div class="stats">
-      <div><span id="statOver">0</span><small>日</small><em>今月の上限超え</em></div>
-      <div><span id="statReward">0</span><small>日</small><em>今月のご褒美の日</em></div>
+      <div><span id="statOver">0</span><small>日</small><em>今月の<br>上限超え</em></div>
+      <div><span id="statReward">0</span><small>日</small><em>今月の<br>ご褒美の日</em></div>
       <div><span id="statCost">—</span><small id="statCostUnit"></small><em id="statCostLabel">今月のコスト</em></div>
     </div>
   </section>
@@ -135,12 +135,15 @@
   <section class="card">
     <div class="card-title">日ごとのカロリー（直近14日）</div>
     <div id="kcalTable" class="ktable"></div>
-    <p class="note">「仮」はカロリー未入力のフードを含む日、「推定」は目分量を含む日です。</p>
+    <p class="note">「仮」=カロリー未入力のフードを含む日<br>「推定」=目分量を含む日</p>
   </section>
   <section class="card">
     <div class="card-title">月ごとの出費（買った金額・円）</div>
     <div id="spendTable" class="ktable spend"></div>
-    <p class="note">買った記録の「1袋(個)の値段×数」と、通院の費用の合計です。値段を入れていない買い物は入りません。以前からある在庫は、購入日の月に入れています。</p>
+    <details class="kdetail more"><summary>計算のしかた</summary>
+      <p class="note">買った記録の「1袋(個)の値段×数」と、通院の費用の合計です。</p>
+      <p class="note">値段を入れていない買い物は入りません。以前からある在庫は、購入日の月に入れています。</p>
+    </details>
   </section>
   <section class="card">
     <div class="card-title">最近の記録（新しい順）</div>
@@ -213,7 +216,7 @@
 
   <div class="card">
     <div class="card-title">バックアップ</div>
-    <p class="note">念のため、ときどき書き出しておくと安心です。読み込むと、いまの記録がバックアップの内容に置き換わります。</p>
+    <p class="note">ときどき書き出しておくと安心です。<br>読み込むと、いまの記録がバックアップの中身に置き換わります。</p>
     <p id="backupLine" class="note"></p>
     <button id="btnExport" class="outline" type="button">バックアップを書き出す</button>
     <button id="btnImport" class="outline" type="button">バックアップを読み込む</button>
