@@ -70,10 +70,10 @@ function derive(list, rawSettings) {
       stock += e.u; stockSet = true;
     } else if (e.k === "r" && e.u >= 0) {
       const diff = e.u - stock;
-      if (diff < 0) take(-diff); else if (diff > 0) lots.push({ u: diff, p: settings.price });
+      if (diff < 0) take(-diff); else if (diff > 0) lots.push({ u: diff, p: settings.price, s: "", r: true }); // r=数え直しで増えた分(買った記録が無いので購入先は無い)
       stock = e.u; stockSet = true;
     } else if (e.k === "s" && Array.isArray(e.lots)) {
-      lots = e.lots.filter(x => x && x.u > 0).map(x => ({ u: Math.round(x.u), p: Number(x.p) || settings.price }));
+      lots = e.lots.filter(x => x && x.u > 0).map(x => ({ u: Math.round(x.u), p: Number(x.p) || settings.price, s: x.s || "" }));
       stock = lots.reduce((a, x) => a + x.u, 0); stockSet = e.set !== false;
     } else if (e.k === "w" && e.day) {
       if (e.on) rewardDays[e.day] = true; else delete rewardDays[e.day];
@@ -238,8 +238,15 @@ function render() {
   renderOldStock();
   // 袋の残り(古い袋から使う順)。同じ値段はまとめ、1種類だけなら出さない(2026-11-29)
   const groups = [];
-  state.lots.forEach(l => { const g = groups.find(x => x.p === l.p); if (g) { g.u += l.u; if (!g.s) g.s = l.s || ""; } else groups.push({ p: l.p, s: l.s || "", u: l.u }); }); // 同じ値段は1つに(購入先は分かるものを1つ出す)
-  $("lotNote").textContent = groups.length > 1 ? "袋の残り(古い袋から使います)" + "\n" + groups.map((g, i) => (i ? "・そのあと使う袋:" : "・いま使っている袋:") + "1袋 " + fmtPrice(g.p) + "円" + "\n" + "　残り " + fmtBag(g.u) + (g.s ? "(" + g.s + ")" : "")).join("\n") : "";
+  // 購入先はどの袋にも出す。違う店が混ざれば「・」でつなぐ。無いときは、なぜ無いかを書く(2026-11-29)
+  state.lots.forEach(l => {
+    let g = groups.find(x => x.p === l.p);
+    if (!g) { g = { p: l.p, u: 0, shops: [], none: false, rec: false }; groups.push(g); }
+    g.u += l.u;
+    if (l.s) { if (!g.shops.includes(l.s)) g.shops.push(l.s); } else if (l.r) g.rec = true; else g.none = true;
+  });
+  const shopText = g => g.shops.length ? g.shops.join("・") : g.rec && !g.none ? "数え直しで増えた分・購入先なし" : "購入先は未入力";
+  $("lotNote").textContent = groups.length > 1 ? "袋の残り(古い袋から使います)" + "\n" + groups.map((g, i) => (i ? "・そのあと使う袋:" : "・いま使っている袋:") + "1袋 " + fmtPrice(g.p) + "円" + "\n" + "　残り " + fmtBag(g.u) + "(" + shopText(g) + ")").join("\n") : "";
 
   renderKcal(today);
   renderAlerts();
