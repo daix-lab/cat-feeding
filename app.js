@@ -230,7 +230,9 @@ function render() {
   if (!state.stockSet) {
     $("stockLine").textContent = "在庫 まだ未入力";
     $("stockNote").textContent = "「在庫を数え直す」で、未開封の袋の数と、開けている袋の残りを入れてください。";
+    $("stockNote").style.whiteSpace = "normal"; // 長い文なので折り返す(右にはみ出していた。2026-11-29)
   } else {
+    $("stockNote").style.whiteSpace = "";
     const days = limitUnits() ? state.stock / limitUnits() : 0;
     $("stockLine").textContent = "未開封 " + Math.floor(state.stock / U) + "袋";
     $("stockNote").textContent = "全部で約" + trim(days) + "日分(1日 " + fmtBag(limitUnits()) + "で計算)";
@@ -274,7 +276,7 @@ function renderOpenRest(rem) {
   const head = h("div", "open-rest-head");
   head.appendChild(h("div", "open-rest-title", "開けている袋の残り " + fmtBag(rem)));
   box.appendChild(head);
-  box.appendChild(h("div", "open-rest-sub", "押すと、ボタンの量を「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
+  box.appendChild(h("div", "open-rest-sub", "押すと「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
@@ -563,6 +565,36 @@ function more(box, title, lines) {
   box.appendChild(d);
 }
 function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+// 見やすさ(2026-11-29):かっこ「(…)」の部分は途中で切らず、ひとかたまり(.pp)にする。
+// 前の文が1行に収まり、かっこが入りきらないときは、かっこの部分だけが次の行へ回る(無理に改行は入れない)
+const PAREN_RE = /[(（][^()（）]*[)）]/g;
+function wrapParens(root) {
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const todo = [];
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const s = n.nodeValue; PAREN_RE.lastIndex = 0;
+    if (!PAREN_RE.test(s)) continue;
+    const p = n.parentElement;
+    if (!p || p.closest(".pp, textarea, option, select, script, style, .memo-val, .alert-tog")) continue;
+    const st = getComputedStyle(p);
+    if (/flex|grid/.test(st.display) || st.whiteSpace === "nowrap") continue; // 並べ方の箱の中は触らない
+    todo.push(n);
+  }
+  for (const n of todo) {
+    const s = n.nodeValue, frag = document.createDocumentFragment();
+    let last = 0; PAREN_RE.lastIndex = 0;
+    for (let m; (m = PAREN_RE.exec(s));) {
+      if (m.index === 0 && m[0].length === s.trim().length) break; // かっこだけの文はそのまま
+      if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+      frag.appendChild(h("span", "pp", m[0])); last = m.index + m[0].length;
+    }
+    if (!last) continue;
+    if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+    n.replaceWith(frag);
+  }
+}
+const parenObs = new MutationObserver(() => { parenObs.disconnect(); wrapParens(document.body); watchParens(); });
+function watchParens() { parenObs.observe(document.body, { childList: true, subtree: true, characterData: true }); }
 const r0 = n => Math.round(n);
 const fmtG = g => String(Math.round(g * 10) / 10);
 
@@ -931,7 +963,7 @@ function renderFoods() {
       if (f.analysis) { dt.appendChild(h("div", "memo-lab", "成分")); dt.appendChild(h("div", "memo-val", f.analysis)); }
       c.appendChild(dt);
     }
-    if (f.type === "pate") c.appendChild(h("p", "note", "今日タブの在庫・コストの計算とつながっています\n(カロリーは1袋あたりのkcalで計算)"));
+    if (f.type === "pate") c.appendChild(h("p", "note", "今日タブの在庫・コストの計算とつながっています(カロリーは1袋あたりのkcalで計算)"));
     if (f.type !== "treat" && !f.kcalBag) c.appendChild(h("p", "note warn-note", "1" + f.unit + "あたりのカロリーは、公式サイトの値を見て入力してください。入力するまで「仮」です。"));
     if (f.type === "treat" && !f.kcalUse) c.appendChild(h("p", "note warn-note", "1回あたりのカロリーを入力するまで「仮」です。"));
     const eb = h("button", "outline small", "編集"); eb.type = "button"; eb.addEventListener("click", () => askFood(f));
@@ -1282,7 +1314,7 @@ function renderCat() {
   const calc = [];
   const cwv = currentWeight();
   if (cwv !== null) calc.push("計算:70 × 体重(" + fmtKg(cwv) + ")の0.75乗 × 係数(" + s.coef + ") = " + r0(70 * Math.pow(cwv, 0.75) * s.coef) + "kcal(推定)");
-  calc.push("係数の初期値は、避妊・去勢済みの成猫の目安\n(設定で変えられます)");
+  calc.push("係数の初期値は、避妊・去勢済みの成猫の目安(設定で変えられます)");
   if (tg && tg.vet) calc.push("獣医さんに聞いた値を使っています。計算の値は使っていません。");
   c.appendChild(h("p", "note", calc.join("\n")));
   renderCoefBoxes(c);
@@ -1444,7 +1476,7 @@ function renderCare(box) {
     c.appendChild(item);
   });
   let b = h("button", "outline small", "＋ 項目を足す(その他)"); b.type = "button"; b.addEventListener("click", () => askPrev(null)); c.appendChild(b);
-  c.appendChild(h("p", "note", "次回の" + state.settings.prevAlertDays + "日前から、画面の上の赤い帯で知らせます\n(日数は設定で変えられます)"));
+  c.appendChild(h("p", "note", "次回の" + state.settings.prevAlertDays + "日前から、画面の上の赤い帯で知らせます(日数は設定で変えられます)"));
   box.appendChild(c);
   // 通院記録
   c = h("section", "card"); c.appendChild(h("div", "card-title", "通院記録(新しい順)"));
@@ -1550,7 +1582,7 @@ function coefFromData() {
   const yesterday = shiftKey(today, -1);
   const span = Math.round((keyToDate(yesterday) - keyToDate(first)) / 86400000) + 1;
   const N = Math.min(BACK_MAX_DAYS, span);
-  if (N < BACK_MIN_DAYS) return { ok: false, msg: "記録があと" + (BACK_MIN_DAYS - N) + "日ぶんたまると出ます\n(今日の分は除く)" };
+  if (N < BACK_MIN_DAYS) return { ok: false, msg: "記録があと" + (BACK_MIN_DAYS - N) + "日ぶんたまると出ます(今日の分は除く)" };
   let sum = 0, cnt = 0, unknownDays = 0;
   for (let i = 1; i <= N; i++) {
     const k = shiftKey(today, -i), c = kcalOfDay(k);
@@ -1719,7 +1751,7 @@ function renderNutri(box) {
   const c = h("section", "card"); c.appendChild(h("div", "card-title", "栄養のチェック(推定)"));
   const r = nutrientReport();
   if (!r.ok) {
-    c.appendChild(h("p", "note", "直近" + NUTRI_DAYS + "日の記録が" + NUTRI_MIN_DAYS + "日ぶんたまると出ます\n(今は " + r.days + "日ぶん・今日の分は除く)"));
+    c.appendChild(h("p", "note", "直近" + NUTRI_DAYS + "日の記録が" + NUTRI_MIN_DAYS + "日ぶんたまると出ます(今は" + r.days + "日ぶん・今日の分は除く)"));
   } else {
     c.appendChild(h("p", "note", "直近" + r.days + "日の平均です(今日の分は含みません)。フードの「成分の数字」と、食べた量から計算した推定です。"));
     r.rows.forEach(x => {
@@ -1950,4 +1982,5 @@ async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+wrapParens(document.body); watchParens();
 init();
