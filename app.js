@@ -228,7 +228,10 @@ function render() {
   $("openBagLine").textContent = state.stockSet ? "開けている袋の残り " + (openRem ? fmtBag(openRem) : "なし") : "";
   renderOpenRest(openRem);
   renderOldStock();
-  $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
+  // 値段ごとの内訳。同じ値段・同じ購入先の袋は1つにまとめ、値段が1種類だけなら出さない(2026-11-29)
+  const groups = [];
+  state.lots.forEach(l => { const g = groups.find(x => x.p === l.p && x.s === (l.s || "")); if (g) g.u += l.u; else groups.push({ p: l.p, s: l.s || "", u: l.u }); });
+  $("lotNote").textContent = new Set(groups.map(g => g.p)).size > 1 ? "値段ごとの内訳(上から先に使う計算)" + "\n" + groups.map(g => "・" + fmtPrice(g.p) + "円の袋 " + fmtBag(g.u) + (g.s ? "(" + g.s + ")" : "")).join("\n") : "";
 
   renderKcal(today);
   renderAlerts();
@@ -452,7 +455,9 @@ function renderOldStock() {
   box.appendChild(h("div", "old-head", "足した「以前からある在庫」(直す・削除ができます)"));
   list.forEach(e => {
     const d = new Date(e.t), row = h("div", "old-row");
-    row.appendChild(h("span", null, (d.getMonth() + 1) + "/" + d.getDate() + " " + fmtBag(e.u) + "×" + fmtPrice(e.p) + "円" + (e.shop ? "(" + e.shop + ")" : "")));
+    const tx = h("span", null, (d.getMonth() + 1) + "/" + d.getDate() + " " + fmtBag(e.u) + "×" + fmtPrice(e.p) + "円");
+    if (e.shop) tx.appendChild(h("small", "old-shop", e.shop)); // 購入先は次の行に(言葉の途中で折り返さない)
+    row.appendChild(tx);
     const bs = h("span", "ev-btns");
     const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e));
     const dl = h("button", "evdel", "削除"); dl.type = "button"; dl.addEventListener("click", () => deleteEvent(e));
