@@ -655,7 +655,7 @@ function renderKcal(today) {
   if (k.pateUnknown) notes.push("「仮(カルカン未入力)」:カルカン やわらかパテの1袋あたりのカロリーが未入力のため、その分は入っていません(「フード」タブで入力)");
   if (k.unknown && !k.pateUnknown) notes.push("「仮」:カロリー未入力のフードがあるため、その分は入っていません(「フード」タブで入力)");
   if (k.est) notes.push("「推定」:目分量のぶんは、いつもの量で換算したカロリーです");
-  if (!tg) notes.push("目安は、「猫」タブで体重を記録すると出ます");
+  if (!tg) notes.push("目安は、「愛猫」タブで体重を記録すると出ます");
   else if (tg.vet) notes.push("目安は獣医さんに聞いた値です"); else notes.push("目安は体重から計算した「推定」です");
   $("kcalNote").textContent = notes.join("\n");
 }
@@ -795,7 +795,7 @@ function dryLeftText(f) {
 function renderPlan() {
   const box = $("planBody"); box.innerHTML = "";
   const tg = targetKcal(), dries = state.foods.filter(f => f.type === "dry"), meals = state.settings.meals;
-  if (!tg) { box.appendChild(h("p", "note", "「猫」タブで体重を記録すると出ます。")); return; }
+  if (!tg) { box.appendChild(h("p", "note", "「愛猫」タブで体重を記録すると出ます。")); return; }
   if (!dries.length) { box.appendChild(h("p", "note", "ドライを「フード」タブで登録すると、目安量が出ます。")); return; }
   const lim = state.settings.limit, bagsList = [];
   for (let n = 1; n <= Math.floor(lim); n++) bagsList.push(n);
