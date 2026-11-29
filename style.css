@@ -301,6 +301,13 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .undo-mini { flex: none; min-height: 44px; padding: 2px 10px; line-height: 1.25; text-align: center; border: 2px solid #b8a68a; background: #fff; color: #5a4630; border-radius: 12px; font-size: 13px; font-weight: 700; }
 .undo-mini:active { background: #f4ead9; }
+/* 足した在庫の一覧と、履歴の「直す」(2026-11-29) */
+.old-list:empty { display: none; }
+.old-list { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #eadcc4; }
+.old-head { font-size: 13px; font-weight: 700; color: #8a6a42; margin-bottom: 2px; }
+.old-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; }
+.old-row:last-child { border-bottom: none; }
+.ev-btns { display: flex; gap: 6px; }
 
 .remain-hint { font-size: 12px; color: #5a4630; }
 .remain-hint:empty { display: none; }

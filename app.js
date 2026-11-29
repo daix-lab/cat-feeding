@@ -227,6 +227,7 @@ function render() {
   const openRem = state.stockSet && state.stock > 0 ? state.stock % U : 0;
   $("openBagLine").textContent = state.stockSet ? "開けている袋の残り " + (openRem ? fmtBag(openRem) : "なし") : "";
   renderOpenRest(openRem);
+  renderOldStock();
   $("lotNote").textContent = state.lots.length > 1 ? "内訳(使う順):" + state.lots.map(l => fmtBag(l.u) + "×" + fmtPrice(l.p) + "円" + (l.s ? "(" + l.s + ")" : "")).join("、") : "";
 
   renderKcal(today);
@@ -416,6 +417,46 @@ function askOldStock() {
     if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
     addEvent(e);
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
+  });
+}
+// 買った記録・以前からある在庫を、あとから直す(同じ記録を置き換える。「いつもの値段」は変えない)(2026-11-29)
+function editBuy(e) {
+  const later = events.some(x => x && (x.k === "r" || x.k === "s") && x.t > e.t);
+  const fields = [
+    { name: "bags", label: "袋の数", type: "number", step: "any", value: trim(e.u / U), required: true },
+    { name: "p", label: "その1袋の値段(税込・円・小数第二位まで)", type: "number", step: "0.01", value: e.p ? fmtPrice(e.p) : fmtPrice(state.settings.price), required: true },
+    { name: "shop", label: "購入先(任意)", type: "text", value: e.shop || "", list: shopList() },
+    { name: "when", label: "購入日時", type: "datetime-local", value: localDT(e.t) }
+  ];
+  if (later) fields.unshift({ type: "note", help: "この記録のあとに「在庫を数え直す」をしています。袋の数を直しても、いまの在庫の合計は数え直した数のままです(値段の内訳だけ変わります)。合計を直すときは「在庫を数え直す」を使ってください。" });
+  askForm(e.front ? "以前からある在庫を直す" : "買った記録を直す", fields, v => {
+    const p = Math.round(v.p * 100) / 100;
+    if (!(v.bags > 0)) { toast("袋の数を入れてください"); return; }
+    if (!(p > 0)) { toast("値段を入れてください"); return; }
+    const ne = Object.assign({}, e, { u: toUnits(v.bags), p, t: v.when ? readDT(v.when) : e.t });
+    if (v.shop && v.shop.trim()) ne.shop = v.shop.trim(); else delete ne.shop;
+    events = events.filter(x => x !== e); events.push(ne); refresh();
+    store.remove(e); store.add(ne);
+    toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)に直しました");
+  });
+}
+function deleteEvent(e) {
+  if (!confirm("この記録を削除しますか?\n" + EV_TEXT[e.k](e))) return;
+  events = events.filter(x => x !== e); refresh(); store.remove(e); toast("削除しました");
+}
+// 在庫の欄に、足した「以前からある在庫」を並べる(直す・削除つき)
+function renderOldStock() {
+  const box = $("oldStockList"); box.innerHTML = "";
+  const list = events.filter(e => e && e.k === "b" && e.front && isFinite(e.t)).sort((a, b) => a.t - b.t);
+  if (!list.length) return;
+  box.appendChild(h("div", "old-head", "足した「以前からある在庫」(直す・削除ができます)"));
+  list.forEach(e => {
+    const d = new Date(e.t), row = h("div", "old-row");
+    row.appendChild(h("span", null, (d.getMonth() + 1) + "/" + d.getDate() + " " + fmtBag(e.u) + "×" + fmtPrice(e.p) + "円" + (e.shop ? "(" + e.shop + ")" : "")));
+    const bs = h("span", "ev-btns");
+    const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e));
+    const dl = h("button", "evdel", "削除"); dl.type = "button"; dl.addEventListener("click", () => deleteEvent(e));
+    bs.append(fx, dl); row.appendChild(bs); box.appendChild(row);
   });
 }
 // 購入日時の入力(datetime-local の形)と、その読み取り。空や不正なら「いま」
@@ -779,6 +820,10 @@ function renderFoods() {
     c.appendChild(head);
     const rows = [];
     const pend = h("span", "tag-kari", "仮");
+    // 在庫(2026-11-29)。おやつは数えない
+    if (f.type === "pate") rows.push(["在庫", state.stockSet ? "未開封 " + Math.floor(Math.max(0, state.stock) / U) + "袋" + (state.stock > 0 && state.stock % U ? "+開けている袋 " + fmtBag(state.stock % U) : "") : null]);
+    else if (isG(f.type)) { const i = dryInfo(f, Date.now()); rows.push(["在庫", i.set ? stockText(f, i.g) : null]); }
+    else rows.push(["在庫", "数えていません"]);
     if (f.type === "treat") rows.push(["1回あたり", f.kcalUse ? fmtG(f.kcalUse) + "kcal" : null]);
     else {
       rows.push(["1" + f.unit, f.gPerBag ? fmtG(f.gPerBag) + "g" : null]);
@@ -894,19 +939,18 @@ function renderHistTab() {
     const d = new Date(e.t);
     row.appendChild(h("span", "evtime", (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + pad(d.getMinutes())));
     row.appendChild(h("span", "evtext", EV_TEXT[e.k](e)));
+    const bs = h("span", "ev-btns");
+    if (e.k === "b") { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e)); bs.appendChild(fx); }
     const b = h("button", "evdel", "削除"); b.type = "button";
-    b.addEventListener("click", () => {
-      if (!confirm("この記録を削除しますか?\n" + EV_TEXT[e.k](e))) return;
-      events = events.filter(x => x !== e); refresh(); store.remove(e); toast("削除しました");
-    });
-    row.appendChild(b); L.appendChild(row);
+    b.addEventListener("click", () => deleteEvent(e));
+    bs.appendChild(b); row.appendChild(bs); L.appendChild(row);
   });
 }
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
 const gText = (id, g) => { const f = state.foodMap[id], c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(" + fmtG(g) + "g)"; };
 const EV_TEXT = {
   f: e => fname("pate") + " " + fmtBag(e.u),
-  b: e => fname("pate") + " を買った " + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
+  b: e => fname("pate") + (e.front ? " 以前からある在庫を足した " : " を買った ") + fmtBag(e.u) + (e.p ? "(1袋 " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   r: e => fname("pate") + " の在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + gText(e.f, e.g) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
