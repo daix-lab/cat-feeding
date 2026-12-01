@@ -351,3 +351,6 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .bc-row { display: flex; align-items: baseline; gap: 10px; margin: 4px 0; }
 .bc-who { min-width: 4.5em; color: #8a6a42; font-size: 14px; font-weight: 700; }
 .bc-val { font-size: 20px; font-weight: 800; }
+.time-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.time-row select { margin-top: 0; flex: 1; min-width: 0; text-align: center; text-align-last: center; }
+.time-unit { font-size: 18px; font-weight: 700; }

@@ -540,17 +540,26 @@ function askNumber(title, label, value, step, onOk) {
 }
 
 // 時刻を入れる小さな画面
+// 見やすさ(2026-12-01):スマホ標準の時計の画面は、右の「設定」ボタンが画面から切れて押しにくかったため、「時」と「分」を選ぶ形にした
 function askTime(title, label, value, onOk) {
   $("dlgTitle").textContent = title;
   const lab = $("dlgLabel"); lab.textContent = label;
-  const inp = document.createElement("input");
-  inp.type = "time"; inp.value = value; inp.required = true;
-  lab.appendChild(inp);
+  const m = /^(\d{1,2}):(\d{2})/.exec(value || "") || [null, "0", "0"];
+  const row = h("div", "time-row");
+  const mkSel = (max, cur, unit) => {
+    const s = document.createElement("select");
+    for (let i = 0; i <= max; i++) { const o = document.createElement("option"); o.value = String(i); o.textContent = String(i).padStart(2, "0"); s.appendChild(o); }
+    s.value = String(Number(cur));
+    row.appendChild(s); row.appendChild(h("span", "time-unit", unit));
+    return s;
+  };
+  const hh = mkSel(23, m[1], "時"), mm = mkSel(59, m[2], "分");
+  lab.appendChild(row);
   const dlg = $("dlg");
-  dlg.onclose = () => { if (dlg.returnValue === "ok") { if (/^\d{1,2}:\d{2}/.test(inp.value)) onOk(inp.value); else toast("時刻を入れてください"); } };
+  dlg.onclose = () => { if (dlg.returnValue === "ok") onOk(String(hh.value).padStart(2, "0") + ":" + String(mm.value).padStart(2, "0")); };
   dlg.returnValue = "cancel";
   dlg.showModal();
-  inp.focus();
+  hh.focus();
 }
 
 /* ---------- フード・カロリー・ドライ・おやつ ---------- */
