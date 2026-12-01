@@ -471,6 +471,34 @@ function editBuy(e) {
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)に直しました");
   });
 }
+// 履歴から、ごはん・ドライ/ウェット・おやつの記録の「日付・時刻・量」を直す(入れ忘れを、あとから正しい時刻にできる。2026-12-01)
+// 時刻は、スマホ標準の時計の画面が使いにくいので「時」「分」を選ぶ形にしている。いまより後にはできない
+function editRecord(e) {
+  const d = new Date(e.t);
+  const fields = [
+    { name: "date", label: "日付", type: "date", value: dateStr(e.t), required: true },
+    { name: "hh", label: "時", type: "select", options: Array.from({ length: 24 }, (_, i) => [i, String(i).padStart(2, "0")]), value: d.getHours() },
+    { name: "mm", label: "分", type: "select", options: Array.from({ length: 60 }, (_, i) => [i, String(i).padStart(2, "0")]), value: d.getMinutes() }
+  ];
+  if (e.k === "f") {
+    const us = []; for (let u = 1; u <= 24; u++) us.push(u); if (!us.includes(e.u)) us.push(e.u);
+    fields.push({ name: "amt", label: "量", type: "select", options: us.sort((a, b) => a - b).map(u => [u, fmtBag(u)]), value: e.u });
+  } else if (e.k === "d") fields.push({ name: "amt", label: "量(g)", type: "number", step: "any", value: fmtG(e.g), required: true });
+  else if (e.k === "tr") fields.push({ name: "amt", label: "回数", type: "number", step: "1", value: e.n || 1, required: true });
+  askForm("記録を直す(" + EV_TEXT[e.k](e) + ")", fields, v => {
+    const [y, mo, da] = String(v.date).split("-").map(Number);
+    const t = new Date(y, mo - 1, da, Number(v.hh), Number(v.mm), 0, 0).getTime();
+    if (!isFinite(t)) { toast("日付を入れてください"); return; }
+    if (t > Date.now()) { toast("いまより後の時刻にはできません"); return; }
+    const ne = Object.assign({}, e, { t });
+    if (e.k === "f") ne.u = Number(v.amt);
+    else if (e.k === "d") { if (!(v.amt > 0)) { toast("量を入れてください"); return; } ne.g = v.amt; }
+    else if (e.k === "tr") { if (!(v.amt > 0)) { toast("回数を入れてください"); return; } ne.n = v.amt; }
+    events = events.filter(x => x !== e); events.push(ne); refresh();
+    store.remove(e); store.add(ne);
+    toast("記録を直しました(" + (new Date(t).getMonth() + 1) + "/" + new Date(t).getDate() + " " + new Date(t).getHours() + ":" + pad(new Date(t).getMinutes()) + ")");
+  });
+}
 function deleteEvent(e) {
   if (!confirm("この記録を削除しますか?\n" + EV_TEXT[e.k](e))) return;
   events = events.filter(x => x !== e); refresh(); store.remove(e); toast("削除しました");
@@ -1119,6 +1147,7 @@ function renderHistTab() {
     row.appendChild(h("span", "evtext", EV_TEXT[e.k](e) + (e.by ? "(" + e.by + ")" : "")));
     const bs = h("span", "ev-btns");
     if (e.k === "b") { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e)); bs.appendChild(fx); }
+    else if (["f", "d", "tr"].includes(e.k)) { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editRecord(e)); bs.appendChild(fx); }
     const b = h("button", "evdel", "削除"); b.type = "button";
     b.addEventListener("click", () => deleteEvent(e));
     bs.appendChild(b); row.appendChild(bs); L.appendChild(row);
