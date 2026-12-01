@@ -13,7 +13,7 @@ import { createStore } from "./store.js";
 const U = 12;
 const V1KEY = "catFeeding.v1";          // 前の版(このスマホだけ)の記録
 const MIGRATED = "catFeeding.v1moved";  // 前の版の記録を移したしるし
-const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4, lastBackup: 0 }; // price は仮の値。lastBackup=最後にバックアップを書き出した時刻(2人で共有)
+const DEFAULT_SETTINGS = { limit: 2, rewardLimit: 3, alertDays: 7, cutoff: 4, price: 80, dryAlertDays: 7, avgDays: 7, scaleStep: 0.1, coef: 1.2, kcalVet: 0, prevAlertDays: 14, meals: 4, usualG: 50, lastBackup: 0 }; // price は仮の値。lastBackup=最後にバックアップを書き出した時刻(2人で共有)
 const MEKEY = "catFeeding.me";          // このスマホで記録する人の呼び名(スマホごと)
 const BACKUP_DAYS = 30;                 // バックアップの声かけを出す日数
 const APPETITE_RATIO = 0.7;             // 食欲の知らせ:いつもの何割より少ないと知らせるか(目安・仮)
@@ -770,7 +770,7 @@ function renderAlerts() {
 let dryKey = "";
 function renderDry() {
   const foods = state.foods.filter(f => isG(f.type)), box = $("dryList");
-  const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.type, f.usual, f.gPerBag]));
+  const key = JSON.stringify(foods.map(f => [f.fid, f.name, f.type, f.usual, f.gPerBag, state.settings.usualG]));
   if (key !== dryKey) {
     dryKey = key; box.innerHTML = "";
     if (!foods.length) box.appendChild(h("p", "note", "ドライ・ウェットは、下のボタンで登録します。"));
@@ -780,11 +780,12 @@ function renderDry() {
       const st = h("div", "dry-stock"); st.dataset.role = "stock"; item.appendChild(st);
       if (f.type === "dry") { const lf = h("div", "dry-left"); lf.dataset.role = "left"; item.appendChild(lf); }
       const usual = h("button", "dry-usual"); usual.type = "button";
-      usual.textContent = f.usual ? "いつもの量 " + fmtG(f.usual) + "g" : "いつもの量が未登録";
-      if (f.usual) usual.appendChild(h("small", null, " 目分量")); else usual.disabled = true;
+      const ug = state.settings.usualG; // いつもの量は設定で変える(初期値50g。2026-12-01)
+      usual.textContent = "いつもの量 " + fmtG(ug) + "g";
+      usual.appendChild(h("small", null, " 目分量"));
       usual.addEventListener("click", () => {
-        addEvent({ id: newId(), k: "d", t: Date.now(), f: f.fid, g: f.usual, m: "e" });
-        toast(f.name + " " + fmtG(f.usual) + "g(目分量)を記録しました");
+        addEvent({ id: newId(), k: "d", t: Date.now(), f: f.fid, g: ug, m: "e" });
+        toast(f.name + " " + fmtG(ug) + "g(目分量)を記録しました");
       });
       item.appendChild(usual);
       const row = h("div", "dry-row");
@@ -971,7 +972,6 @@ function renderFoods() {
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
     rows.push(["1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
-    if (isG(f.type)) rows.push(["いつもの量", f.usual ? fmtG(f.usual) + "g" : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
     if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
     rows.forEach(([lab, val]) => {
@@ -1082,7 +1082,6 @@ function askFoodFields(type, f) {
     NUTR.forEach(n => fields.push({ name: n.k, label: n.name + "(%)", type: "number", step: "any", value: f && f.n && f.n[n.k] != null ? f.n[n.k] : "" }));
   }
   fields.push({ name: "price", label: "購入金額(1袋(個)の値段・税込・円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
-  if (isG(type)) fields.push({ name: "usual", label: "いつもの量(g)", help: "ワンタップで記録する量(目分量の換算にも使います)", type: "number", step: "any", value: f && f.usual || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
   fields.push({ name: "bought", label: "購入日(任意)", type: "date", value: f && f.bought || "" });
   if (type === "pate") { // パテの在庫(「在庫を数え直す」と同じ。空なら変えない)
@@ -1881,7 +1880,7 @@ function renderIngCheck(box) {
 function fillSettings() {
   const s = state.settings;
   $("setLimit").value = s.limit; $("setReward").value = s.rewardLimit;
-  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = fmtPrice(s.price);
+  $("setPrevAlert").value = s.prevAlertDays; $("setScale").value = s.scaleStep; $("setCoef").value = s.coef; $("setVetKcal").value = s.kcalVet; $("setMeals").value = s.meals; $("setUsual").value = s.usualG; $("setDryAlert").value = s.dryAlertDays; $("setAvgDays").value = s.avgDays; $("setAlert").value = s.alertDays; $("setCutoff").value = s.cutoff; $("setPrice").value = fmtPrice(s.price);
   $("v1Card").hidden = !hasV1();
   $("setMe").value = myName();
   const lb = s.lastBackup ? new Date(s.lastBackup) : null;
@@ -1990,7 +1989,7 @@ async function init() {
   bindSetting("setLimit", "limit", 0.25); bindSetting("setReward", "rewardLimit", 0.25);
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
   bindSetting("setPrevAlert", "prevAlertDays", 0); bindSetting("setScale", "scaleStep", 0.01); bindSetting("setCoef", "coef", 0.1); bindSetting("setVetKcal", "kcalVet", 0);
-  bindSetting("setMeals", "meals", 1); bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
+  bindSetting("setMeals", "meals", 1); bindSetting("setUsual", "usualG", 1); bindSetting("setDryAlert", "dryAlertDays", 1); bindSetting("setAvgDays", "avgDays", 1);
   $("setMe").addEventListener("change", e => {
     const v = e.target.value.trim().slice(0, 10);
     try { if (v) localStorage.setItem(MEKEY, v); else localStorage.removeItem(MEKEY); } catch (er) { toast("保存できませんでした"); return; }
