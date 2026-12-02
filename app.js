@@ -150,18 +150,11 @@ function dayKey(ts) {
 }
 function dayLimit(key) { return state.rewardDays[key] ? rewardUnits() : limitUnits(); }
 // 前の日の食べすぎ・食べ残しを、その日の上限に足し引きした上限(2026-12-02 ユーザー指示)
-// 例:上限2袋で2と1/3食べた日の翌日は1と2/3、1と1/2食べた日の翌日は2と1/2。前の日に記録が無いときは持ち越さない。0より小さくはしない
-function prevKey(k) { return shiftKey(k, -1); }
+// 例:上限2袋で2と1/3食べた日の翌日は1と2/3、1と1/2食べた日の翌日は2と1/2。
+// 持ち越すのは「前の日1日分だけ」(前の日の元の上限 − 食べた量。さらに前の日の分は引き継がない)。前の日に記録が無いときは持ち越さない。0より小さくはしない
 function adjLimit(key, totals) {
-  const chain = [key];
-  for (let i = 0; i < 400; i++) { const p = prevKey(chain[0]); if (!(totals[p] > 0)) break; chain.unshift(p); }
-  let carry = 0;
-  for (let i = 0; i < chain.length; i++) {
-    const lim = Math.max(0, dayLimit(chain[i]) + carry);
-    if (i === chain.length - 1) return lim;
-    carry = lim - (totals[chain[i]] || 0);
-  }
-  return dayLimit(key);
+  const p = shiftKey(key, -1), used = totals[p] || 0;
+  return Math.max(0, dayLimit(key) + (used > 0 ? dayLimit(p) - used : 0));
 }
 function dayTotals() {
   const m = {};
