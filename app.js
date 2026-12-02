@@ -1324,8 +1324,8 @@ function renderCat() {
   if (s.photo) { const im = h("img", "cat-photo"); im.src = s.photo; im.alt = "愛猫の写真"; pr.appendChild(im); }
   else pr.appendChild(h("div", "cat-photo none", "🐱"));
   const pb = h("div", "photo-btns");
-  const pick = h("button", "outline small", s.photo ? "写真を変える" : "写真を入れる"); pick.type = "button"; pick.addEventListener("click", pickPhoto); pb.appendChild(pick);
-  if (s.photo) { const del = h("button", "outline small", "写真を消す"); del.type = "button"; del.addEventListener("click", () => { if (confirm("写真を消しますか?")) { const n = Object.assign({}, state.settings); delete n.photo; saveSettings(n); toast("写真を消しました"); } }); pb.appendChild(del); }
+  const pick = h("button", "outline small", s.photo ? "変更" : "登録"); pick.type = "button"; pick.addEventListener("click", pickPhoto); pb.appendChild(pick);
+  if (s.photo) { const del = h("button", "outline small", "削除"); del.type = "button"; del.addEventListener("click", () => { if (confirm("写真を消しますか?")) { const n = Object.assign({}, state.settings); delete n.photo; saveSettings(n); toast("写真を消しました"); } }); pb.appendChild(del); }
   pr.appendChild(pb); c.appendChild(pr);
   const rows = [
     ["名前", cat.name], ["生年月日", cat.birth ? cat.birth.replace(/-/g, "/") + (ageText(cat.birth) ? "(" + ageText(cat.birth) + ")" : "") : null],
