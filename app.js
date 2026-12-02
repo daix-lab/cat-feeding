@@ -55,7 +55,7 @@ function derive(list, rawSettings) {
   const cat = {}, weights = [], bcs = [];
   const prevDefs = {}, prevOrder = [];
   [{ pid: "vac", name: "ワクチン" }, { pid: "flea", name: "ノミ・ダニ予防" }, { pid: "check", name: "健康診断" }].forEach(p => { prevDefs[p.pid] = p; prevOrder.push(p.pid); });
-  // 先に買った袋から使う。使った分の円を返す(足りない分は「いつもの値段」で計算)
+  // 先に買った袋から使う。使った分の円を返す(足りない分は「前回の購入価格」で計算)
   const take = u => {
     let need = u, cost = 0;
     while (need > 0 && lots.length) {
@@ -442,7 +442,7 @@ function lastShop(kind, fid) {
   if (e) return e.shop;
   const f = state.foodMap[fid || "pate"]; return f && f.shop || "";
 }
-// 以前からある在庫を足す(別の値段。先に買った袋として、先に使う順に入れる。「いつもの値段」は変えない)
+// 以前からある在庫を足す(別の値段。先に買った袋として、先に使う順に入れる。「前回の購入価格」は変えない)
 function askOldStock() {
   askForm("以前からある在庫", [
     { name: "bags", label: "袋の数", type: "number", step: "any", value: "", required: true },
@@ -459,7 +459,7 @@ function askOldStock() {
     toast(trim(v.bags) + "袋(1袋 " + fmtPrice(p) + "円)を、先に使う在庫として足しました");
   });
 }
-// 買った記録・以前からある在庫を、あとから直す(同じ記録を置き換える。「いつもの値段」は変えない)(2026-11-29)
+// 買った記録・以前からある在庫を、あとから直す(同じ記録を置き換える。「前回の購入価格」は変えない)(2026-11-29)
 function editBuy(e) {
   const later = events.some(x => x && (x.k === "r" || x.k === "s") && x.t > orderT(e));
   const fields = [
@@ -981,7 +981,7 @@ function renderFoods() {
       rows.push(["1" + f.unit + "あたり", f.kcalBag ? fmtG(f.kcalBag) + "kcal" : null]);
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
-    rows.push(["1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(いつもの値段)" : "") : null]);
+    rows.push(["1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(前回の購入価格)" : "") : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
     if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
     rows.forEach(([lab, val]) => {
@@ -1092,7 +1092,7 @@ function askFoodFields(type, f) {
     fields.push({ name: "_sec", label: "", type: "note", help: "成分の数字(100gあたり・%)。公式サイトの成分表を見て入れます。空でもかまいません(「栄養のチェック」で、その成分は判定されません)。袋の「成分」は最低保証値や最大値のことが多く、実際の値とはずれます。" });
     NUTR.forEach(n => fields.push({ name: n.k, label: n.name + "(%)", type: "number", step: "any", value: f && f.n && f.n[n.k] != null ? f.n[n.k] : "" }));
   }
-  fields.push({ name: "price", label: "購入金額(1袋(個)の値段・税込・円)" + (type === "pate" ? "(いつもの値段)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
+  fields.push({ name: "price", label: "購入金額(1袋(個)の値段・税込・円)" + (type === "pate" ? "(前回の購入価格)" : ""), type: "number", step: "0.01", value: (type === "pate" ? state.settings.price : f && f.price) ? fmtPrice(type === "pate" ? state.settings.price : f.price) : "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: f && f.shop || "" });
   fields.push({ name: "bought", label: "購入日(任意)", type: "date", value: f && f.bought || "" });
   if (type === "pate") { // パテの在庫(「在庫を数え直す」と同じ。空なら変えない)
