@@ -1149,7 +1149,8 @@ function renderHistTab() {
   }
   renderSpend();
   const L = $("evList"); L.innerHTML = "";
-  const list = events.filter(e => e && isFinite(e.t) && EV_TEXT[e.k]).slice().sort((a, b) => b.t - a.t).slice(0, 40);
+  const allList = events.filter(e => e && isFinite(e.t) && EV_TEXT[e.k]).slice().sort((a, b) => b.t - a.t);
+  const list = allList.slice(0, histN);
   if (!list.length) L.appendChild(h("p", "note", "まだ記録がありません"));
   list.forEach(e => {
     const row = h("div", "evrow");
@@ -1163,7 +1164,14 @@ function renderHistTab() {
     b.addEventListener("click", () => deleteEvent(e));
     bs.appendChild(b); row.appendChild(bs); L.appendChild(row);
   });
+  // 40件ずつ増やす(2026-12-02 ユーザー指示)
+  if (allList.length > list.length) {
+    const more = h("button", "outline small", "もっと見る(あと " + (allList.length - list.length) + " 件)"); more.type = "button";
+    more.addEventListener("click", () => { histN += HIST_STEP; renderHistTab(); });
+    L.appendChild(more);
+  }
 }
+const HIST_STEP = 40; let histN = HIST_STEP; // 履歴タブの「最近の記録」の表示件数
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
 const gText = (id, g) => { const f = state.foodMap[id], c = wetCount(f, g); return c === null ? fmtG(g) + "g" : trim(c) + f.unit + "(" + fmtG(g) + "g)"; };
 const EV_TEXT = {
