@@ -149,6 +149,20 @@ function dayKey(ts) {
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 }
 function dayLimit(key) { return state.rewardDays[key] ? rewardUnits() : limitUnits(); }
+// 前の日の食べすぎ・食べ残しを、その日の上限に足し引きした上限(2026-12-02 ユーザー指示)
+// 例:上限2袋で2と1/3食べた日の翌日は1と2/3、1と1/2食べた日の翌日は2と1/2。前の日に記録が無いときは持ち越さない。0より小さくはしない
+function prevKey(k) { return shiftKey(k, -1); }
+function adjLimit(key, totals) {
+  const chain = [key];
+  for (let i = 0; i < 400; i++) { const p = prevKey(chain[0]); if (!(totals[p] > 0)) break; chain.unshift(p); }
+  let carry = 0;
+  for (let i = 0; i < chain.length; i++) {
+    const lim = Math.max(0, dayLimit(chain[i]) + carry);
+    if (i === chain.length - 1) return lim;
+    carry = lim - (totals[chain[i]] || 0);
+  }
+  return dayLimit(key);
+}
 function dayTotals() {
   const m = {};
   for (const l of state.logs) { const k = dayKey(l.t); m[k] = (m[k] || 0) + l.u; }
@@ -206,7 +220,7 @@ function render() {
   const today = dayKey(now);
   const totals = dayTotals();
   const used = totals[today] || 0;
-  const lim = dayLimit(today);
+  const lim = adjLimit(today, totals);
   const remain = lim - used;
 
   // 今日の量
@@ -393,8 +407,8 @@ function record(u) {
   addEvent({ id: newId(), k: "f", t: Date.now(), u });
   if (navigator.vibrate) navigator.vibrate(30);
   const today = dayKey(Date.now());
-  const used = dayTotals()[today] || 0;
-  toast(fmtBag(u) + " 記録しました" + (used > dayLimit(today) ? "(上限を超えました)" : ""));
+  const tot = dayTotals(), used = tot[today] || 0;
+  toast(fmtBag(u) + " 記録しました" + (used > adjLimit(today, tot) ? "(上限を超えました)" : ""));
 }
 // 取り消しは1つ:ウェット・ドライ・おやつのうち、いちばん新しい記録を1件消す(2026-11-28)
 function undo() {
