@@ -313,9 +313,11 @@ function askRecount() {
   });
 }
 // 食べたものの全記録(パテ・ドライ・ウェット・おやつ)を時刻順に。raw は元のできごと
+// パテの名前は、「今日の記録」の名前の欄(幅が狭く1行に収まらない)用に、最初の空白までに短くする(「カルカン やわらかパテ」→「カルカン」。2026-12-02)
+function pateShortName() { const f = state.foodMap.pate; return f && f.name ? f.name.split(/[ 　]/)[0] : ""; }
 function allEntries() {
   const all = [];
-  state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: "", amt: fmtBag(l.u), raw: l.raw }));
+  state.logs.forEach(l => all.push({ t: l.t, kind: "pate", name: pateShortName(), amt: fmtBag(l.u), raw: l.raw }));
   state.dryFeeds.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: f && f.type === "wet" ? "wet" : "dry", name: f ? f.name : "", amt: trim(x.g) + "g" + (x.m === "e" ? "(目分量)" : ""), raw: x.raw }); });
   state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: f ? f.name : "", amt: x.n + "回", raw: x.raw }); });
   return all.sort((a, b) => a.t - b.t);
