@@ -1348,7 +1348,12 @@ function renderCat() {
   const ch = weightChart(now);
   if (ch) {
     c.appendChild(ch);
-    c.appendChild(h("div", "legend", "○ 1回ごとの体重　— 1週間の平均(緑の線)" + (Number(cat.goal) > 0 ? "　--- 目標体重" : "")));
+    // 凡例は1項目ずつ区切り、項目の途中では折り返さない(2026-12-02 ユーザー指示)
+    const lg = h("div", "legend wlegend");
+    [["○", "1回ごとの体重", ""], ["━", "1週間の平均", "avg"]].concat(Number(cat.goal) > 0 ? [["┅", "目標体重", "goal"]] : []).forEach(([mk, tx, cls]) => {
+      const it = h("span", "wl-item"); it.appendChild(h("span", "wl-mk " + cls, mk)); it.appendChild(document.createTextNode(tx)); lg.appendChild(it);
+    });
+    c.appendChild(lg);
     c.appendChild(h("div", "wchange", weightChange(now)));
   }
   c.appendChild(h("p", "note", "測り方:抱っこの体重−人だけの体重\n誤差は最大±" + s.scaleStep + "kgほど(推定)。"));

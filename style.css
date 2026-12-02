@@ -354,3 +354,11 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .time-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .time-row select { margin-top: 0; flex: 1; min-width: 0; text-align: center; text-align-last: center; }
 .time-unit { font-size: 18px; font-weight: 700; }
+
+.wlegend { gap: 4px 14px; font-size: 13px; }
+.wl-item { white-space: nowrap; }
+.wl-mk { margin-right: 4px; font-weight: 800; }
+.wl-mk.avg { color: #3f8f5a; }
+.wl-mk.goal { color: #c27803; }
+.ld-time { text-align: right; }
+.ld-name { font-size: 11px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
