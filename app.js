@@ -286,11 +286,13 @@ function keyLabel(key) { const [, m, d] = key.split("-").map(Number); return m +
 // いまの袋の残りを使い切る/残り+次の袋から1/4・1/3・1/2を足して1回で記録するボタン
 function renderOpenRest(rem) {
   const box = $("openRestBox"); box.innerHTML = "";
-  box.hidden = !rem; if (!rem) return;
+  // 残りが「なし」でも、未開封の袋があれば出す(2026-12-02 ユーザー指示)
+  const none = !rem;
+  box.hidden = none && !(state.stockSet && state.stock >= 3); if (box.hidden) return;
   const head = h("div", "open-rest-head");
-  head.appendChild(h("div", "open-rest-title", "開けている袋の残り " + fmtBag(rem)));
+  head.appendChild(h("div", "open-rest-title", none ? "開けている袋の残り なし" : "開けている袋の残り " + fmtBag(rem)));
   box.appendChild(head);
-  box.appendChild(h("div", "open-rest-sub", "押すと「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
+  box.appendChild(h("div", "open-rest-sub", none ? "押すと「食べた」として1回記録します。次の袋から取ります" : "押すと「食べた」として1回記録します。残りを使い切り、足りない分は次の袋から取ります"));
   const grid = h("div", "open-rest-grid");
   const mk = (label, u) => {
     const b = h("button", "open-rest"); b.type = "button";
@@ -298,8 +300,8 @@ function renderOpenRest(rem) {
     b.addEventListener("click", () => record(u));
     grid.appendChild(b);
   };
-  mk("残りだけ", rem);
-  [3, 4, 6].forEach(x => { if (state.stock >= rem + x) mk("残り + " + fmtBag(x), rem + x); }); // 次の袋がある分だけ
+  if (!none) mk("残りだけ", rem);
+  [3, 4, 6].forEach(x => { if (state.stock >= rem + x) mk(none ? fmtBag(x) : "残り + " + fmtBag(x), rem + x); }); // 次の袋がある分だけ
   box.appendChild(grid);
 }
 // 在庫を数え直す:未開封の袋の数と、開けている袋の残りを別々に入れる(合計 = 未開封×12 + 残り)
