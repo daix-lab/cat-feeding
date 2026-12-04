@@ -378,3 +378,7 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .food-row.stock-low { background: #fdeaea; border-color: #d64545; }
 .stock-low .food-lab, .stock-low .food-val { color: #8e2020; }
 .stock-hint { display: block; font-size: 11px; font-weight: 400; line-height: 1.4; color: #8a6a42; margin-top: 2px; }
+/* 今日の記録:種類のラベルの幅をそろえ、名前の左端・量の右端をそろえる(2026-12-04) */
+.ld-kind { box-sizing: border-box; width: 64px; text-align: center; padding-left: 0; padding-right: 0; }
+.ld-name { flex: 1 1 0; }
+.ld-amt { white-space: nowrap; }
