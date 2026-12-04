@@ -922,7 +922,7 @@ function askTreatBuy(fid) {
     { name: "n", label: "買った" + u + "の数", type: "number", step: "any", value: 1, required: true },
     { name: "p", label: "1" + u + "の値段(税込・円)", type: "number", step: "0.01", value: "" },
     // 1袋の中身は買うたびに違うことがあるので、買った記録ごとに入れる(2026-12-04)
-    { name: "bg", label: "1" + u + "の内容量(g・任意)", help: "買った袋ごとに違うときは、そのつど入れます", type: "number", step: "any", value: "" }];
+    { name: "bg", label: "1" + u + "の内容量(g・任意)", help: "買った袋ごとに違うときは、そのつど入れます" + (f.gPerBag ? "(フードの編集で入れた「ふだんの内容量」が最初に入っています)" : ""), type: "number", step: "any", value: f.gPerBag || "" }];
   fields.push({ name: "q", label: "1" + u + "に入っている" + w + "数(任意)", help: "何" + w + "入りかは、買うたびに違ってかまいません。入れると、フードタブに残りの数と何日分かが出ます(推定)", type: "number", step: "any", value: "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: lastShop("tb", fid), list: shopList() },
     { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) });
@@ -991,6 +991,8 @@ function renderFoods() {
     else if (isG(f.type)) { const i = dryInfo(f, Date.now()); rows.push(["在庫", i.set ? stockText(f, i.g) : null]); }
     else rows.push(["在庫", treatStockText(f) || "数えていません(「買った」に入り数を入れると推定します)"]);
     if (f.short) rows.push(["短い名前", f.short]);
+    if (f.type === "treat" && f.gPerBag) rows.push(["ふだんの1" + f.unit, fmtG(f.gPerBag) + "g"]);
+    if (f.type === "treat" && f.gUse) rows.push(["1" + useOf(f) + "の量", fmtG(f.gUse) + "g"]);
     if (f.type === "treat") rows.push(["1" + useOf(f) + "あたり", f.kcalUse ? fmtG(f.kcalUse) + "kcal" : null]);
     else {
       rows.push(["1" + f.unit, f.gPerBag ? fmtG(f.gPerBag) + "g" : null]);
@@ -1102,6 +1104,7 @@ function askFoodFields(type, f) {
   if (type === "treat") {
     fields.push({ name: "use", label: "1回の呼び方", help: "今日タブのボタンを1回押すとあげたことになる単位。シーバのスティックなら「本」", type: "select", options: USE_WORDS.map(x => [x, x]), value: f && f.use || "回" });
     fields.push({ name: "kcalUse", label: "1回(1本など)あたりのカロリー(kcal)", help: "袋の裏を見て入力。空のあいだは「仮」と表示します", type: "number", step: "any", value: f && f.kcalUse || "" });
+    fields.push({ name: "gPerBag", label: "ふだん買う1" + (f && f.unit || "袋") + "の内容量(g・任意)", help: "「買った」の画面の内容量に、最初から入れておく数。買った袋が違うときは、そのとき書き換えます", type: "number", step: "any", value: f && f.gPerBag || "" });
     fields.push({ name: "gUse", label: "1回(1本など)の量(g・任意)", help: "1回あげる量の目安。にぼしなら4本で約4g、など。入れると、買った記録の「1袋の内容量(g)」から残りのgと日数を推定します", type: "number", step: "any", value: f && f.gUse || "" });
   }
   else {
@@ -1820,7 +1823,7 @@ function applyPresets() {
     const e = { id: newId(), k: "fd", t: Date.now(), fid: f.fid || p.fid || newId(), type: p.type, name: f.name || p.name, preset: p.name };
     if (p.type === "treat") e.kcalUse = f.kcalUse || p.kcalUse;
     else { const g = f.gPerBag || p.gPerBag; if (g) e.gPerBag = g; e.kcalBag = p.kcalBag; }
-    ["kcalUse", "gUse", "price", "usual"].forEach(k => { if (f[k]) e[k] = f[k]; });
+    ["kcalUse", "gUse", "price", "usual"].concat(p.type === "treat" ? ["gPerBag"] : []).forEach(k => { if (f[k]) e[k] = f[k]; });
     if (f.shop) e.shop = f.shop;
     if (f.maker) e.maker = f.maker;
     if (f.short) e.short = f.short;
