@@ -1004,7 +1004,7 @@ function renderFoods() {
     if (f.shop) rows.push(["購入先", f.shop]);
     if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
     rows.forEach(([lab, val]) => {
-      const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab));
+      const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" : "")); r.appendChild(h("span", "food-lab", lab));
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
@@ -2339,7 +2339,7 @@ function renderGoods() {
       if (!grass && s.cap && d.capu) rows.push(["1" + d.capu + "あたり", gYen(s.lastP / s.cap) + "円"]);
     } else rows.push(["1" + bu + "の値段", "未入力"]);
     if (d.shop) rows.push(["購入先", d.shop]);
-    rows.forEach(([lab, val]) => { const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
+    rows.forEach(([lab, val]) => { const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" : "")); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
     if (!s.lastP) c.appendChild(h("p", "note", "値段は「買った」で入れると、出費に入ります(分からなければ空のままで大丈夫です)。"));
     else c.appendChild(h("p", "note", "値段は前回の購入価格です。"));
     // 店ごとの値段(1袋(パック)の平均。買った記録から)
