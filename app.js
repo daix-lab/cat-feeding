@@ -2346,7 +2346,7 @@ function renderGoods() {
     } else rows.push(["1" + bu + "の値段", "未入力"]);
     if (d.shop) rows.push(["購入先", d.shop]);
     const gHas = g.buys.length || g.oldBuys.length || g.uses.length || g.stock > 0;
-    const gLow = grass ? s.left <= (s.lastPer || Number(d.per) || 3) + 0.0001 : s.left <= 1.0001; // 日用品はあと1袋(パック)以下で赤
+    const gLow = s.left <= 1.0001; // 日用品は、猫砂=あと1袋以下・猫草=あと1個以下で赤
     const gCls = !gHas ? " stock-none" : gLow ? " stock-low" : " stock-ok";
     rows.forEach(([lab, val]) => { const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + gCls : "")); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
     if (!s.lastP) c.appendChild(h("p", "note", "値段は「買った」で入れると、出費に入ります(分からなければ空のままで大丈夫です)。"));
