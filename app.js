@@ -2188,6 +2188,7 @@ const gName = id => { const d = gDef(id); return d ? d.name : "(消した日用�
 const gBuyUnit = id => { const d = gDef(id); return (d && d.unit) || "袋"; };      // 買う単位
 const gStockUnit = id => { const d = gDef(id); return d && d.type === "grass" ? "個" : gBuyUnit(id); }; // 在庫・使う単位(猫草は個)
 const gType = id => { const d = gDef(id); return d ? d.type : "litter"; };
+const gYen = n => String(Math.round(Number(n) * 100) / 100); // 値段は 481円・68.71円 のように、小数が無ければ付けない
 const avgOf = a => a.reduce((x, y) => x + y, 0) / a.length;
 const yenText = n => Math.round(n).toLocaleString("ja-JP");
 const dayN = ms => Math.max(0, Math.round(ms / DAY));
@@ -2241,7 +2242,7 @@ function renderGoods() {
   if (!list.length) box.appendChild(h("p", "note", "猫砂・猫草は、下のボタンで登録します。買った記録・使った記録から、残り・次の交換の目安・出費を出します。値段が分からない在庫は、登録のときに「いまある数」だけ入れれば大丈夫です。"));
   list.forEach(g => {
     const d = g.def, bu = d.unit || "袋", su = d.type === "grass" ? "個" : bu, s = goodsStats(g), grass = d.type === "grass";
-    const c = h("section", "card food");
+    const c = h("section", "card food goods");
     const head = h("div", "food-head");
     head.appendChild(h("span", "food-name", d.name));
     head.appendChild(h("span", "chip-type t-" + (grass ? "treat" : "dry"), GOODS_TYPE[d.type] || d.type));
@@ -2258,19 +2259,22 @@ function renderGoods() {
       if (s.fullEvery) rows.push(["全部交換の間隔", "平均 約" + dayN(s.fullEvery) + "日ごと(推定)"]);
       if (s.next) rows.push(["次の全部交換の目安", mdText(s.next) + "ごろ(推定)"]);
       if (s.lastAdd) rows.push(["前回の砂の追加", mdText(s.lastAdd) + "(" + dayN(Date.now() - s.lastAdd) + "日前)" + (s.addEvery ? "・平均 約" + dayN(s.addEvery) + "日ごと" : "")]);
-      if (s.perUnit) rows.push(["使うペース", "1袋あたり 約" + trim(s.perUnit / DAY) + "日(推定・全部交換と追加の合計)"]);
+      if (s.perUnit) rows.push(["使うペース", "1袋あたり 約" + trim(s.perUnit / DAY) + "日(推定)"]);
     }
     if (s.cycle) rows.push(["使い切るまで", "平均 約" + dayN(s.cycle) + "日(" + s.cycleN + "回)"]);
     if (s.buyEvery) rows.push(["買う間隔", "平均 約" + dayN(s.buyEvery) + "日ごと"]);
+    // 1袋(パック)の量・値段は、1項目1行で短く出す(2026-12-04)
+    if (grass) { if (s.lastPer) rows.push(["1" + bu + "の入り数", s.lastPer + "個"]); }
+    else if (s.cap && d.capu) rows.push(["1" + bu + "の内容量", trim(s.cap) + d.capu]);
     if (s.lastP) {
-      let tx = fmtPrice(s.lastP) + "円(前回の購入価格)";
-      if (grass && s.lastPer) tx += "・1個あたり " + fmtPrice(Math.round(s.lastP / s.lastPer * 100) / 100) + "円";
-      if (!grass && s.cap && d.capu) tx += "・1" + d.capu + "あたり " + fmtPrice(Math.round(s.lastP / s.cap * 100) / 100) + "円";
-      rows.push(["1" + bu + "の値段(税込)", tx]);
-    } else rows.push(["1" + bu + "の値段(税込)", "未入力(「買った」で値段を入れると出費に入ります)"]);
-    if (grass && s.lastPer) rows.push(["1" + bu + "の入り数", s.lastPer + "個"]);
+      rows.push(["1" + bu + "の値段", gYen(s.lastP) + "円(税込)"]);
+      if (grass && s.lastPer) rows.push(["1個あたり", gYen(s.lastP / s.lastPer) + "円"]);
+      if (!grass && s.cap && d.capu) rows.push(["1" + d.capu + "あたり", gYen(s.lastP / s.cap) + "円"]);
+    } else rows.push(["1" + bu + "の値段", "未入力"]);
     if (d.shop) rows.push(["購入先", d.shop]);
     rows.forEach(([lab, val]) => { const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
+    if (!s.lastP) c.appendChild(h("p", "note", "値段は「買った」で入れると、出費に入ります(分からなければ空のままで大丈夫です)。"));
+    else c.appendChild(h("p", "note", "値段は前回の購入価格です。"));
     // 店ごとの値段(1袋(パック)の平均。買った記録から)
     const by = {};
     g.buys.forEach(b => { if (b.shop && Number(b.p) > 0) { const q = by[b.shop] = by[b.shop] || { sum: 0, n: 0, last: 0 }; const k = Number(b.n) > 0 ? Number(b.n) : 1; q.sum += b.p * k; q.n += k; q.last = Math.max(q.last, b.t); } });
@@ -2331,8 +2335,8 @@ function askGoodsFields(type, g) {
     { name: "maker", label: "メーカー名(任意)", type: "text", value: d && d.maker || "" },
     { name: "unit", label: "買う単位", help: grass ? "3個入りのパックなら「パック」" : "袋ごとなら「袋」", type: "select", options: GOODS_UNITS.map(x => [x, x]), value: d && d.unit || (grass ? "パック" : "袋") }];
   if (grass) fields.push({ name: "per", label: "1パックの入り数(個)", help: "3個入りなら 3。「買った」の画面に最初から入ります", type: "number", step: "1", value: d && d.per || 3 });
-  else fields.push({ name: "cap", label: "ふだん買う1袋の内容量(任意)", help: "7kgなど。「買った」の画面に最初から入ります", type: "number", step: "any", value: d && d.cap || "" },
-    { name: "capu", label: "内容量の単位", type: "select", options: GOODS_CAPU.map(x => [x, x]), value: d && d.capu || "kg" });
+  else fields.push({ name: "cap", label: "ふだん買う1袋の内容量(数字だけ・任意)", help: "7kg なら「7」と入れます。単位は下で選びます。「買った」の画面に最初から入ります", type: "number", step: "any", value: d && d.cap || "" },
+    { name: "capu", label: "↑の数字の単位(kg・L・g)", type: "select", options: GOODS_CAPU.map(x => [x, x]), value: d && d.capu || "kg" });
   fields.push({ name: "price", label: "ふだんの1" + (grass ? "パック" : "袋") + "の値段(税込・円・任意)", help: "分からないときは空のままで大丈夫です(出費には入りません)", type: "number", step: "0.01", value: d && d.price ? fmtPrice(d.price) : "" },
     { name: "shop", label: "購入先(任意)", type: "text", value: d && d.shop || "", list: goodsShops() });
   if (!g) fields.push({ name: "stock", label: grass ? "いまある個数(任意)" : "いまある袋の数(任意)", help: "買った記録が無い、いまの在庫です。値段が分からなくても入れられます。" + (grass ? "" : "開けている袋は 0.5 のように小数で入れます。") + "空なら入れません", type: "number", step: "any", value: "" });
