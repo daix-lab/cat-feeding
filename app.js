@@ -1095,12 +1095,21 @@ let priceSel = "";
 function priceSeries() {
   const out = [];
   Object.values(state.foodMap).forEach(f => {
-    const pts = buyRows(f.fid).filter(r => r.p).map(r => ({ t: r.t, p: r.p, shop: r.shop })).sort((a, b) => a.t - b.t);
-    if (pts.length) out.push({ key: "f:" + f.fid, name: f.name, pts });
+    const pts = [];
+    events.forEach(e => {
+      if (!e || !isFinite(e.t) || !(Number(e.p) > 0)) return;
+      if (f.fid === "pate" ? (e.k === "b" && e.u > 0) : ((e.k === "db" && e.f === f.fid && e.g > 0) || (e.k === "tb" && e.f === f.fid))) {
+        const cap = e.k === "db" ? Number(f.gPerBag) : Number(e.bg), per = e.k === "tb" ? Number(e.q) : 0;
+        pts.push({ t: e.t, p: Number(e.p), cap: cap > 0 ? cap : 0, per: per > 0 ? per : 0 });
+      }
+    });
+    pts.sort((x, y) => x.t - y.t);
+    if (pts.length) out.push({ key: "f:" + f.fid, name: f.name, pts, capLabel: "1kg(1000g)あたり", capMul: 1000, perLabel: "1" + (f.type === "treat" && f.use ? f.use : "個") + "あたり" });
   });
   ((goodsCache && goodsCache.list) || []).forEach(g => {
-    const pts = g.buys.filter(b => Number(b.p) > 0).map(b => ({ t: b.t, p: Number(b.p), shop: b.shop || "" })).sort((a, b) => a.t - b.t);
-    if (pts.length) out.push({ key: "g:" + g.gid, name: g.def.name, pts });
+    const grass = g.def.type === "grass", capu = g.def.capu || "";
+    const pts = g.buys.filter(b => Number(b.p) > 0).map(b => ({ t: b.t, p: Number(b.p), cap: !grass && Number(b.cap) > 0 ? Number(b.cap) : 0, per: grass && Number(b.per) > 0 ? Number(b.per) : 0 })).sort((a, b) => a.t - b.t);
+    if (pts.length) out.push({ key: "g:" + g.gid, name: g.def.name, pts, capLabel: "1" + (capu || "単位") + "あたり", capMul: 1, perLabel: "1個あたり" });
   });
   return out;
 }
@@ -1111,7 +1120,7 @@ function priceSvg(pts) {
   const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "wchart");
   const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
-  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); add("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#eadcc4", "stroke-width": 1 }); add("text", { x: L - 4, y: y + 4, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, Math.round(v).toLocaleString("ja-JP")); }
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); add("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#eadcc4", "stroke-width": 1 }); add("text", { x: L - 4, y: y + 4, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, (hi - lo < 20 ? v.toFixed(1) : Math.round(v).toLocaleString("ja-JP"))); }
   add("polyline", { points: pts.map(x => X(x.t).toFixed(1) + "," + Y(x.p).toFixed(1)).join(" "), fill: "none", stroke: "#c27803", "stroke-width": 2.5, "stroke-linejoin": "round" });
   pts.forEach(x => add("circle", { cx: X(x.t), cy: Y(x.p), r: 3.5, fill: "#fff", stroke: "#b26a00", "stroke-width": 2 }));
   const dl = ts => { const d = new Date(ts); return d.getFullYear() % 100 + "/" + (d.getMonth() + 1) + "/" + d.getDate(); };
@@ -1119,22 +1128,32 @@ function priceSvg(pts) {
   add("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, dl(pts[pts.length - 1].t));
   return svg;
 }
+let priceMode = "bag";
 function renderPriceChart() {
   const box = $("priceBody"); if (!box) return; box.innerHTML = "";
   const all = priceSeries();
   if (!all.length) { box.appendChild(h("p", "note", "「買った」に値段を入れた記録が出てくると、ここに値段の推移が出ます。")); return; }
   if (!all.some(x => x.key === priceSel)) priceSel = all[0].key;
-  const sel = document.createElement("select"); sel.className = "price-sel";
-  all.forEach(x => { const o = document.createElement("option"); o.value = x.key; o.textContent = x.name; if (x.key === priceSel) o.selected = true; sel.appendChild(o); });
-  sel.addEventListener("change", () => { priceSel = sel.value; renderPriceChart(); });
-  box.appendChild(sel);
-  const cur = all.find(x => x.key === priceSel), pts = cur.pts, first = pts[0], last = pts[pts.length - 1];
-  box.appendChild(priceSvg(pts));
+  const mkSel = (opts, val, fn) => { const s = document.createElement("select"); s.className = "price-sel"; opts.forEach(([v, tx]) => { const o = document.createElement("option"); o.value = v; o.textContent = tx; if (v === val) o.selected = true; s.appendChild(o); }); s.addEventListener("change", () => fn(s.value)); return s; };
+  box.appendChild(mkSel(all.map(x => [x.key, x.name]), priceSel, v => { priceSel = v; renderPriceChart(); }));
+  const cur = all.find(x => x.key === priceSel);
+  const modes = [["bag", "1袋(個・パック)の値段"]];
+  if (cur.pts.some(x => x.cap)) modes.push(["cap", cur.capLabel + "の値段"]);
+  if (cur.pts.some(x => x.per)) modes.push(["per", cur.perLabel + "の値段"]);
+  if (!modes.some(m => m[0] === priceMode)) priceMode = "bag";
+  if (modes.length > 1) { const s = mkSel(modes, priceMode, v => { priceMode = v; renderPriceChart(); }); s.style.marginTop = "8px"; box.appendChild(s); }
+  const val = x => priceMode === "cap" ? (x.cap ? x.p / x.cap * cur.capMul : null) : priceMode === "per" ? (x.per ? x.p / x.per : null) : x.p;
+  const pts = cur.pts.map(x => ({ t: x.t, p: val(x) })).filter(x => x.p !== null && isFinite(x.p));
   const yen = n => Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString("ja-JP") : n.toFixed(2);
+  if (!pts.length) { box.appendChild(h("p", "note", "この見方には、内容量(入り数)を入れた買った記録が必要です。")); return; }
+  const first = pts[0], last = pts[pts.length - 1];
+  box.appendChild(priceSvg(pts));
   let msg = "買った記録 " + pts.length + "件。最初 " + yen(first.p) + "円 → 最新 " + yen(last.p) + "円";
   if (pts.length > 1) { const d = last.p - first.p, pc = d / first.p * 100; msg += "(" + (d > 0 ? "+" : "") + yen(d) + "円・" + (d > 0 ? "+" : "") + pc.toFixed(1) + "%" + (d > 0 ? "の値上がり" : d < 0 ? "の値下がり" : "") + ")"; }
   box.appendChild(h("p", "note", msg));
-  box.appendChild(h("p", "note", "1袋(個・パック)の値段(税込)です。店や内容量が違うと値段も変わるので、目安として見てください。"));
+  const skipped = cur.pts.length - pts.length;
+  if (skipped > 0) box.appendChild(h("p", "note", "内容量(入り数)が入っていない買った記録 " + skipped + "件は、この見方には出ません。日用品の「購入の記録」や履歴の「直す」で内容量を足せます。"));
+  box.appendChild(h("p", "note", "税込の値段です。店や内容量が違うと値段も変わるので、目安として見てください。"));
 }
 function askFood(f) {
   if (f) return askFoodFields(f.type, f);
