@@ -131,6 +131,11 @@
   <button id="btnAddFood" class="outline" type="button">＋ フードを登録する</button>
 </div>
 
+<div id="tab-goods" class="tab" hidden>
+  <div id="goodsBody"></div>
+  <button id="btnAddGoods" class="outline" type="button">＋ 猫砂・猫草を登録する</button>
+</div>
+
 <div id="tab-hist" class="tab" hidden>
   <section class="card">
     <div class="card-title">日ごとのカロリー（直近14日）</div>
@@ -141,7 +146,7 @@
     <div class="card-title">月ごとの出費（買った金額・円）</div>
     <div id="spendTable" class="ktable spend"></div>
     <details class="kdetail more"><summary>計算のしかた</summary>
-      <p class="note">買った記録の「1袋(個)の値段×数」と、通院の費用の合計です。</p>
+      <p class="note">買った記録の「1袋(個)の値段×数」と、通院の費用の合計です(日用品=猫砂・猫草の買った記録)。</p>
       <p class="note">値段を入れていない買い物は入りません。以前からある在庫は、購入日の月に入れています。</p>
     </details>
   </section>
@@ -233,6 +238,7 @@
   <button type="button" data-tab="today" class="on">今日</button>
   <button type="button" data-tab="cat">愛猫</button>
   <button type="button" data-tab="food">フード</button>
+  <button type="button" data-tab="goods">日用品</button>
   <button type="button" data-tab="hist">履歴</button>
 </nav>
 

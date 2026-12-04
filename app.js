@@ -270,6 +270,7 @@ function render() {
   renderPlan();
   renderTreats();
   renderFoods();
+  renderGoods();
   renderHistTab();
   renderCat();
   renderHistory(today, totals);
@@ -443,7 +444,7 @@ function editLastTime(entry) {
 function shopList() {
   const s = [];
   const add = x => { if (x && !s.includes(x)) s.push(x); };
-  events.slice().sort((a, b) => b.t - a.t).forEach(e => { if (e && (e.k === "b" || e.k === "db" || e.k === "tb")) add(e.shop); });
+  events.slice().sort((a, b) => b.t - a.t).forEach(e => { if (e && (e.k === "b" || e.k === "db" || e.k === "tb" || e.k === "gb")) add(e.shop); });
   state.foods.forEach(f => add(f.shop));
   return s;
 }
@@ -1066,7 +1067,7 @@ function renderSpend() {
   const t = $("spendTable"); t.innerHTML = "";
   const now = new Date(), months = [];
   for (let i = 0; i < 6; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + "-" + pad(d.getMonth() + 1)); }
-  const sum = {}; months.forEach(m => sum[m] = { wet: 0, dry: 0, treat: 0, vet: 0 });
+  const sum = {}; months.forEach(m => sum[m] = { wet: 0, dry: 0, treat: 0, goods: 0, vet: 0 });
   const ym = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
   const col = f => f.type === "pate" || f.type === "wet" ? "wet" : f.type === "dry" ? "dry" : "treat";
   const fids = Object.keys(state.foodMap);
@@ -1075,16 +1076,17 @@ function renderSpend() {
     const f = state.foodMap[fid] || { type: (events.find(e => e && e.f === fid && e.k === "tb") ? "treat" : "dry") };
     buyRows(fid).forEach(r => { const s = sum[ym(r.t)]; if (s) s[col(f)] += r.amt; });
   });
+  events.forEach(e => { if (e && e.k === "gb" && Number(e.p) > 0) { const s = sum[ym(e.t)]; if (s) s.goods += Number(e.p) * (Number(e.n) > 0 ? Number(e.n) : 1); } }); // 猫砂・猫草(2026-12-04)
   events.forEach(e => { if (e && e.k === "vt" && Number(e.cost) > 0) { const s = sum[ym(e.t)]; if (s) s.vet += Number(e.cost); } });
   const head = h("div", "krow khead");
-  ["月", "ウェット", "ドライ", "おやつ", "通院", "合計"].forEach(x => head.appendChild(h("span", null, x)));
+  ["月", "ウェット", "ドライ", "おやつ", "日用品", "通院", "合計"].forEach(x => head.appendChild(h("span", null, x)));
   t.appendChild(head);
   const yen = n => Math.round(n).toLocaleString("ja-JP");
   months.forEach(m => {
     const s = sum[m], row = h("div", "krow");
     row.appendChild(h("span", null, Number(m.slice(5)) + "月"));
-    ["wet", "dry", "treat", "vet"].forEach(k => row.appendChild(h("span", null, yen(s[k]))));
-    const tot = h("span", "ktot", yen(s.wet + s.dry + s.treat + s.vet)); tot.appendChild(h("small", "kunit", "円"));
+    ["wet", "dry", "treat", "goods", "vet"].forEach(k => row.appendChild(h("span", null, yen(s[k]))));
+    const tot = h("span", "ktot", yen(s.wet + s.dry + s.treat + s.goods + s.vet)); tot.appendChild(h("small", "kunit", "円"));
     row.appendChild(tot); t.appendChild(row);
   });
 }
@@ -1185,6 +1187,7 @@ function renderHistTab() {
     row.appendChild(h("span", "evtext", EV_TEXT[e.k](e) + (e.by ? "(" + e.by + ")" : "")));
     const bs = h("span", "ev-btns");
     if (e.k === "b") { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editBuy(e)); bs.appendChild(fx); }
+    else if (["gb", "gu", "gr"].includes(e.k)) { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editGoodsEvent(e)); bs.appendChild(fx); }
     else if (["f", "d", "tr"].includes(e.k)) { const fx = h("button", "evdel", "直す"); fx.type = "button"; fx.addEventListener("click", () => editRecord(e)); bs.appendChild(fx); }
     const b = h("button", "evdel", "削除"); b.type = "button";
     b.addEventListener("click", () => deleteEvent(e));
@@ -2115,6 +2118,7 @@ async function init() {
   document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("btnAddFood").addEventListener("click", () => askFood(null));
   $("btnAddFood2").addEventListener("click", () => askFood(null));
+  $("btnAddGoods").addEventListener("click", () => askGoods(null));
   $("btnSync").addEventListener("click", async () => {
     if (!store) return;
     toast("つなぎ直しています…");
@@ -2145,5 +2149,229 @@ async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+/* ---------- 日用品(猫砂・猫草。2026-12-04 ユーザー指示) ----------
+   できごとの種類:gd=日用品の登録{gid,type(litter/grass),name,maker,unit(袋/個/パック),cap(1袋の内容量の目安),capu(L/kg/g),price,shop,del}
+   gb=買った{gid,n,p,cap,shop} gu=使い始め・交換した{gid,n(使った数・初期値1)} gr=今ある数を数え直した{gid,n}
+   在庫=買った数−使った数(数え直しはその数に置き換える)。使い切るまでの日数=在庫が0より多くなった買い物から0になるまで。
+   次の交換の目安・あと何日分は、使い始め・交換の記録の間隔(直近5回)から出す推定。 */
+const GOODS_TYPE = { litter: "猫砂", grass: "猫草" };
+const GOODS_UNITS = ["袋", "個", "パック"], GOODS_CAPU = ["L", "kg", "g"];
+let goodsCache = null;
+function goodsState() {
+  const ev = events.filter(e => e && isFinite(e.t) && ["gd", "gb", "gu", "gr"].includes(e.k)).sort((a, b) => a.t - b.t || String(a.id).localeCompare(String(b.id)));
+  const G = {}, order = [];
+  for (const e of ev) if (e.k === "gd" && e.gid) {
+    if (!G[e.gid]) { G[e.gid] = { gid: e.gid, def: null, stock: 0, buys: [], uses: [], cycles: [], start: null }; order.push(e.gid); }
+    G[e.gid].def = e;
+  }
+  const EPS = 0.0001;
+  for (const e of ev) {
+    const g = G[e.gid]; if (!g || e.k === "gd") continue;
+    const n = Number(e.n) > 0 ? Number(e.n) : (e.k === "gr" ? 0 : 1);
+    if (e.k === "gb") { if (g.stock <= EPS) g.start = e.t; g.stock += n; g.buys.push(e); }
+    else if (e.k === "gu") { g.stock = Math.max(0, g.stock - n); g.uses.push({ t: e.t, n }); if (g.stock <= EPS && g.start !== null) { g.cycles.push(e.t - g.start); g.start = null; } }
+    else if (e.k === "gr") { g.stock = n; if (n <= EPS) { if (g.start !== null) g.cycles.push(e.t - g.start); g.start = null; } else if (g.start === null) g.start = e.t; }
+  }
+  return { G, list: order.map(id => G[id]).filter(g => g.def && !g.def.del) };
+}
+const gName = id => { const g = goodsCache && goodsCache.G[id]; return g && g.def ? g.def.name : "(消した日用品)"; };
+const gUnit = id => { const g = goodsCache && goodsCache.G[id]; return (g && g.def && g.def.unit) || "袋"; };
+const gType = id => { const g = goodsCache && goodsCache.G[id]; return g && g.def ? g.def.type : "litter"; };
+const avgOf = a => a.reduce((x, y) => x + y, 0) / a.length;
+const yenText = n => Math.round(n).toLocaleString("ja-JP");
+const dayN = ms => Math.max(0, Math.round(ms / DAY));
+const mdText = ts => { const d = new Date(ts); return (d.getMonth() + 1) + "/" + d.getDate(); };
+function goodsStats(g) {
+  const now = Date.now(), u = g.def.unit || "袋", s = {};
+  s.left = g.stock;
+  const U2 = g.uses.slice(-6);
+  const per = []; // 使い始め・交換1つぶんの日数(前の記録からの間隔÷前の記録の数)
+  for (let i = 1; i < U2.length; i++) per.push((U2[i].t - U2[i - 1].t) / (U2[i - 1].n || 1));
+  s.perUnit = per.length ? avgOf(per) : null; // 1袋(個)あたり何日もつか
+  const lu = g.uses[g.uses.length - 1];
+  s.last = lu ? lu.t : null;
+  s.next = lu && s.perUnit ? lu.t + s.perUnit * lu.n : null;
+  s.daysLeft = s.perUnit && g.stock > 0 ? g.stock * s.perUnit / DAY : null;
+  const cy = g.cycles.slice(-5); s.cycle = cy.length ? avgOf(cy) : null; s.cycleN = cy.length;
+  const B = g.buys.slice(-6), bi = [];
+  for (let i = 1; i < B.length; i++) bi.push(B[i].t - B[i - 1].t);
+  s.buyEvery = bi.length ? avgOf(bi) : null;
+  const lb = g.buys.slice().reverse().find(b => Number(b.p) > 0);
+  s.lastP = lb ? Number(lb.p) : (g.def.price > 0 ? Number(g.def.price) : null);
+  const lc = g.buys.slice().reverse().find(b => Number(b.cap) > 0);
+  s.cap = lc ? Number(lc.cap) : (g.def.cap > 0 ? Number(g.def.cap) : null);
+  return s;
+}
+function goodsBuyText(e) {
+  const u = gUnit(e.gid), cu = (goodsCache && goodsCache.G[e.gid] && goodsCache.G[e.gid].def.capu) || "";
+  let tx = gName(e.gid) + " を買った " + trim(e.n || 1) + u;
+  if (e.p > 0) tx += "(1" + u + " " + fmtPrice(e.p) + "円・税込)";
+  if (e.cap > 0) { tx += "・" + trim(e.cap) + cu + "入り"; if (e.p > 0 && cu) tx += "・1" + cu + "あたり " + fmtPrice(Math.round(e.p / e.cap * 100) / 100) + "円"; }
+  return tx + (e.shop ? "・" + e.shop : "");
+}
+EV_TEXT.gb = goodsBuyText;
+EV_TEXT.gu = e => gName(e.gid) + (gType(e.gid) === "grass" ? " を使い始めた " : " を交換した ") + trim(e.n || 1) + gUnit(e.gid);
+EV_TEXT.gr = e => gName(e.gid) + " の在庫を数え直し " + trim(e.n || 0) + gUnit(e.gid);
+
+function renderGoods() {
+  goodsCache = goodsState();
+  const box = $("goodsBody"); box.innerHTML = "";
+  const list = goodsCache.list;
+  if (!list.length) box.appendChild(h("p", "note", "猫砂・猫草は、下のボタンで登録します。買った記録・交換の記録から、残り・次の交換の目安・出費を出します。"));
+  list.forEach(g => {
+    const d = g.def, u = d.unit || "袋", s = goodsStats(g), grass = d.type === "grass";
+    const c = h("section", "card food");
+    const head = h("div", "food-head");
+    head.appendChild(h("span", "food-name", d.name));
+    head.appendChild(h("span", "chip-type t-" + (grass ? "treat" : "dry"), GOODS_TYPE[d.type] || d.type));
+    c.appendChild(head);
+    const rows = [];
+    if (d.maker) rows.push(["メーカー", d.maker]);
+    rows.push(["在庫", g.buys.length || g.uses.length ? "あと" + trim(s.left) + u + (s.daysLeft !== null ? "・約" + Math.round(s.daysLeft) + "日分(推定)" : "") : "まだ記録がありません"]);
+    rows.push([grass ? "前回の使い始め" : "前回の交換", s.last ? mdText(s.last) + "(" + dayN(Date.now() - s.last) + "日前)" : "記録なし"]);
+    if (s.perUnit) rows.push(["もつ日数", "1" + u + "あたり 約" + trim(s.perUnit / DAY) + "日(推定)"]);
+    if (s.next) rows.push(["次の目安", mdText(s.next) + "ごろ(推定)"]);
+    if (s.cycle) rows.push(["使い切るまで", "平均 約" + dayN(s.cycle) + "日(" + s.cycleN + "回)"]);
+    if (s.buyEvery) rows.push(["買う間隔", "平均 約" + dayN(s.buyEvery) + "日ごと"]);
+    if (s.lastP) rows.push(["1" + u + "の値段(税込)", fmtPrice(s.lastP) + "円(前回の購入価格)" + (s.cap && d.capu ? "・1" + d.capu + "あたり " + fmtPrice(Math.round(s.lastP / s.cap * 100) / 100) + "円" : "")]);
+    if (d.shop) rows.push(["購入先", d.shop]);
+    rows.forEach(([lab, val]) => { const r = h("div", "food-row"); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
+    // 店ごとの値段(1袋(個)の平均。買った記録から)
+    const by = {};
+    g.buys.forEach(b => { if (b.shop && Number(b.p) > 0) { const q = by[b.shop] = by[b.shop] || { sum: 0, n: 0, last: 0 }; const k = Number(b.n) > 0 ? Number(b.n) : 1; q.sum += b.p * k; q.n += k; q.last = Math.max(q.last, b.t); } });
+    const shops = Object.keys(by).map(k => ({ shop: k, avg: by[k].sum / by[k].n, last: by[k].last })).sort((a, b) => a.avg - b.avg);
+    if (shops.length) {
+      c.appendChild(h("div", "memo-lab", "店ごとの値段(1" + u + "の平均・税込)"));
+      shops.forEach((x, i) => {
+        const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", x.shop));
+        const v = h("span", "food-val", fmtPrice(x.avg) + "円");
+        if (shops.length > 1 && i === 0) v.appendChild(h("span", "cheap", "いちばん安い"));
+        v.appendChild(h("small", "shop-sub", "最後 " + mdText(x.last)));
+        r.appendChild(v); c.appendChild(r);
+      });
+    }
+    const bt = h("div", "goods-btns");
+    const mk = (tx, cls, fn) => { const b = h("button", cls, tx); b.type = "button"; b.addEventListener("click", fn); bt.appendChild(b); };
+    mk("買った", "outline small", () => askGoodsBuy(g));
+    mk(grass ? "使い始めた" : "交換した", "outline small", () => askGoodsUse(g));
+    mk("数え直す", "outline small", () => askGoodsRecount(g));
+    mk("編集", "outline small", () => askGoods(g));
+    c.appendChild(bt);
+    box.appendChild(c);
+  });
+  // 月ごとの出費(直近6か月・猫砂/猫草)
+  if (list.length || events.some(e => e && e.k === "gb")) {
+    const sec = h("section", "card");
+    sec.appendChild(h("div", "card-title", "月ごとの出費(買った金額・円)"));
+    const t = h("div", "ktable gspend");
+    const now = new Date(), months = [];
+    for (let i = 0; i < 6; i++) { const dd = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(dd.getFullYear() + "-" + pad(dd.getMonth() + 1)); }
+    const sum = {}; months.forEach(m => sum[m] = { litter: 0, grass: 0 });
+    events.forEach(e => { if (e && e.k === "gb" && Number(e.p) > 0) { const dd = new Date(e.t), m = dd.getFullYear() + "-" + pad(dd.getMonth() + 1); if (sum[m]) sum[m][gType(e.gid) === "grass" ? "grass" : "litter"] += e.p * (Number(e.n) > 0 ? Number(e.n) : 1); } });
+    const hd = h("div", "krow khead"); ["月", "猫砂", "猫草", "合計"].forEach(x => hd.appendChild(h("span", null, x))); t.appendChild(hd);
+    months.forEach(m => {
+      const r = h("div", "krow"); r.appendChild(h("span", null, Number(m.slice(5)) + "月"));
+      r.appendChild(h("span", null, yenText(sum[m].litter))); r.appendChild(h("span", null, yenText(sum[m].grass)));
+      const tot = h("span", "ktot", yenText(sum[m].litter + sum[m].grass)); tot.appendChild(h("small", "kunit", "円")); r.appendChild(tot); t.appendChild(r);
+    });
+    sec.appendChild(t);
+    sec.appendChild(h("p", "note", "値段を入れていない買い物は入りません。履歴タブの「月ごとの出費」の「日用品」の列にも入っています。"));
+    box.appendChild(sec);
+  }
+}
+function goodsShops() {
+  const s = [];
+  events.slice().sort((a, b) => b.t - a.t).forEach(e => { if (e && e.k === "gb" && e.shop && !s.includes(e.shop)) s.push(e.shop); });
+  return s.concat(shopList().filter(x => !s.includes(x)));
+}
+function askGoods(g) {
+  const d = g ? g.def : null;
+  const fields = [];
+  if (!g) fields.push({ name: "type", label: "種類", type: "select", options: [["litter", "猫砂"], ["grass", "猫草"]], value: "litter" });
+  fields.push({ name: "name", label: "商品名", type: "text", value: d ? d.name : "", required: true },
+    { name: "maker", label: "メーカー名(任意)", type: "text", value: d && d.maker || "" },
+    { name: "unit", label: "数え方(買う・数える単位)", help: "袋ごとなら「袋」、鉢・容器など1つずつなら「個」", type: "select", options: GOODS_UNITS.map(x => [x, x]), value: d && d.unit || "袋" },
+    { name: "cap", label: "ふだん買う1袋(個)の内容量(任意)", help: "7L・5kgなど。「買った」の画面に最初から入ります", type: "number", step: "any", value: d && d.cap || "" },
+    { name: "capu", label: "内容量の単位", type: "select", options: GOODS_CAPU.map(x => [x, x]), value: d && d.capu || "L" },
+    { name: "price", label: "ふだんの1袋(個)の値段(税込・円・任意)", type: "number", step: "0.01", value: d && d.price ? fmtPrice(d.price) : "" },
+    { name: "shop", label: "購入先(任意)", type: "text", value: d && d.shop || "", list: goodsShops() });
+  askForm(g ? "日用品を編集" : "日用品を登録", fields, v => {
+    const type = g ? d.type : v.type;
+    const e = { id: newId(), k: "gd", t: Date.now(), gid: g ? g.gid : newId(), type, name: (v.name || "").trim() || "(名前なし)" };
+    if (v.maker && v.maker.trim()) e.maker = v.maker.trim();
+    if (v.unit && v.unit !== "袋") e.unit = v.unit;
+    if (v.cap > 0) { e.cap = Math.round(v.cap * 100) / 100; e.capu = v.capu; }
+    if (v.price > 0) e.price = Math.round(v.price * 100) / 100;
+    if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
+    addEvent(e); toast("登録しました");
+  }, g ? { onDelete: () => {
+    if (!confirm("「" + d.name + "」を一覧から消します(これまでの記録は残ります)。よろしいですか?")) return;
+    addEvent({ id: newId(), k: "gd", t: Date.now(), gid: g.gid, type: d.type, name: d.name, del: true }); toast("消しました");
+  } } : null);
+}
+function askGoodsBuy(g) {
+  const d = g.def, u = d.unit || "袋", s = goodsStats(g), shop = (g.buys.slice().reverse().find(b => b.shop) || {}).shop || d.shop || "";
+  const fields = [
+    { name: "n", label: "買った" + u + "の数", type: "number", step: "any", value: 1, required: true },
+    { name: "p", label: "1" + u + "の値段(税込・円)", type: "number", step: "0.01", value: s.lastP ? fmtPrice(s.lastP) : "" }];
+  if (d.capu || s.cap) fields.push({ name: "cap", label: "1" + u + "の内容量(" + (d.capu || "") + "・任意)", help: "袋ごとに違うときは、そのつど書き換えます", type: "number", step: "any", value: s.cap || "" });
+  fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: shop, list: goodsShops() },
+    { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) });
+  askForm(d.name + " を買った", fields, v => {
+    if (!(v.n > 0)) { toast(u + "の数を入れてください"); return; }
+    const e = { id: newId(), k: "gb", t: readDT(v.when), gid: g.gid, n: v.n };
+    if (v.p > 0) e.p = Math.round(v.p * 100) / 100;
+    if (v.cap > 0) e.cap = Math.round(v.cap * 100) / 100;
+    if (v.shop && v.shop.trim()) e.shop = v.shop.trim();
+    addEvent(e); toast(d.name + " " + trim(v.n) + u + "を記録しました");
+  });
+}
+function askGoodsUse(g) {
+  const d = g.def, u = d.unit || "袋", grass = d.type === "grass";
+  askForm(d.name + (grass ? " を使い始めた" : " を交換した"), [
+    { name: "n", label: (grass ? "使い始めた" : "使った") + u + "の数", help: grass ? "新しく置いたぶん(ふつうは1)" : "全部交換したときに使った袋の数(半分なら 0.5)", type: "number", step: "any", value: 1, required: true },
+    { name: "when", label: "日時", type: "datetime-local", value: localDT(Date.now()) }
+  ], v => {
+    if (!(v.n > 0)) { toast(u + "の数を入れてください"); return; }
+    addEvent({ id: newId(), k: "gu", t: readDT(v.when), gid: g.gid, n: v.n });
+    toast(d.name + (grass ? " の使い始めを記録しました" : " の交換を記録しました"));
+  });
+}
+function askGoodsRecount(g) {
+  const d = g.def, u = d.unit || "袋";
+  askForm(d.name + " の在庫を数え直す", [{ name: "n", label: "いま実際にある" + u + "の数", help: "開けて残っているものは 0.5 のように小数で入れます", type: "number", step: "any", value: trim(g.stock), required: true }], v => {
+    if (!(v.n >= 0)) { toast(u + "の数を入れてください"); return; }
+    addEvent({ id: newId(), k: "gr", t: Date.now(), gid: g.gid, n: v.n }); toast("在庫を " + trim(v.n) + u + " にしました");
+  });
+}
+// 履歴から、日用品の記録を直す(日付・時刻・数。買った記録は値段・内容量・購入先も)
+function editGoodsEvent(e) {
+  const d = new Date(e.t);
+  const fields = [
+    { name: "date", label: "日付", type: "date", value: dateStr(e.t), required: true },
+    { name: "hh", label: "時", type: "select", options: Array.from({ length: 24 }, (_, i) => [i, String(i).padStart(2, "0")]), value: d.getHours() },
+    { name: "mm", label: "分", type: "select", options: Array.from({ length: 60 }, (_, i) => [i, String(i).padStart(2, "0")]), value: d.getMinutes() },
+    { name: "n", label: "数(" + gUnit(e.gid) + ")", type: "number", step: "any", value: e.n != null ? trim(e.n) : "", required: true }];
+  if (e.k === "gb") fields.push({ name: "p", label: "1" + gUnit(e.gid) + "の値段(税込・円)", type: "number", step: "0.01", value: e.p ? fmtPrice(e.p) : "" },
+    { name: "cap", label: "1" + gUnit(e.gid) + "の内容量(任意)", type: "number", step: "any", value: e.cap || "" },
+    { name: "shop", label: "購入先(任意)", type: "text", value: e.shop || "", list: goodsShops() });
+  askForm("記録を直す(" + EV_TEXT[e.k](e) + ")", fields, v => {
+    const [y, mo, da] = String(v.date).split("-").map(Number);
+    const t = new Date(y, mo - 1, da, Number(v.hh), Number(v.mm), 0, 0).getTime();
+    if (!isFinite(t)) { toast("日付を入れてください"); return; }
+    if (t > Date.now()) { toast("いまより後の時刻にはできません"); return; }
+    if (!(v.n >= 0) || (e.k !== "gr" && !(v.n > 0))) { toast("数を入れてください"); return; }
+    const ne = Object.assign({}, e, { t, n: v.n });
+    if (e.k === "gb") {
+      if (v.p > 0) ne.p = Math.round(v.p * 100) / 100; else delete ne.p;
+      if (v.cap > 0) ne.cap = Math.round(v.cap * 100) / 100; else delete ne.cap;
+      if (v.shop && v.shop.trim()) ne.shop = v.shop.trim(); else delete ne.shop;
+    }
+    events = events.filter(x => x !== e); events.push(ne); refresh();
+    store.remove(e); store.add(ne);
+    toast("記録を直しました");
+  });
+}
+
 wrapParens(document.body); watchParens();
 init();

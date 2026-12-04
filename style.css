@@ -161,7 +161,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 /* ---- タブ・フード・ドライ・おやつ・履歴(2026-11-28 追加) ---- */
 body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .alert { white-space: pre-line; }
-.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid #e2cfb2; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 8px rgba(90,60,20,.12); }
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); background: #fff; border-top: 1px solid #e2cfb2; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 8px rgba(90,60,20,.12); }
 .nav button { min-height: 56px; border: 0; background: transparent; font-size: 16px; font-weight: 700; color: #8a6a42; }
 .nav button.on { color: #c27803; box-shadow: inset 0 3px 0 #f59e0b; background: #fff7ea; }
 .tab { max-width: 100%; }
@@ -204,7 +204,9 @@ small { font-size: .75em; }
 .warn-note { color: #b26a00; }
 .ktable .krow { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr; gap: 4px; padding: 5px 0; border-bottom: 1px dashed #eadcc4; font-size: 14px; text-align: right; }
 .ktable .krow span:first-child { text-align: left; }
-.ktable.spend .krow { grid-template-columns: 0.8fr 1.1fr 1fr 1fr 1fr 1.3fr; gap: 3px; font-size: 13px; }
+.ktable.spend .krow { grid-template-columns: 0.7fr 1fr 0.9fr 0.9fr 0.9fr 0.9fr 1.2fr; gap: 2px; font-size: 12px; }
+.ktable.gspend .krow { grid-template-columns: 0.8fr 1fr 1fr 1.3fr; gap: 4px; }
+.goods-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ktable .khead { font-weight: 800; color: #8a6a42; font-size: 12px; }
 .ktot { font-weight: 800; }
 .kunit { font-size: 9px; font-weight: 600; color: #8a6a42; margin-left: 1px; }
