@@ -1011,7 +1011,7 @@ function renderFoods() {
       else if (sv && f.type === "treat") { const ts = treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + stockCls : "")); r.appendChild(h("span", "food-lab", lab));
-      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
+      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「買った」に入り数を入れると推定します)")); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
