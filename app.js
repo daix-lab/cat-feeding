@@ -331,6 +331,14 @@ function allEntries() {
   state.treats.forEach(x => { const f = state.foodMap[x.f]; all.push({ t: x.t, kind: "treat", name: shortName(f), amt: x.n + useOf(f), raw: x.raw }); });
   return all.sort((a, b) => a.t - b.t);
 }
+// 「今日の記録」のおやつの名前の右に出す絵(名前の言葉から決める。2026-12-04)。どれにも当たらなければ 🍖
+function treatIcon(name) {
+  const n = name || "";
+  if (/カニ|かに|蟹/.test(n)) return "🦀";
+  if (/ぼし|ボシ|煮干|にぼ|魚|さかな|まぐろ|マグロ|かつお|カツオ|ツナ|しらす|シラス/.test(n)) return "🐟";
+  if (/メルティ|シーバ/.test(n)) return "🍬";
+  return "🍖";
+}
 function renderLast(now) {
   const all = allEntries();
   $("lastDay").hidden = !all.length;
@@ -361,6 +369,7 @@ function renderLast(now) {
     const tm = document.createElement("span"); tm.className = "ld-time"; tm.textContent = dt.getHours() + ":" + pad(dt.getMinutes());
     const kd = document.createElement("span"); kd.className = "ld-kind ld-" + x.kind; kd.textContent = KIND[x.kind];
     const nm = document.createElement("span"); nm.className = "ld-name"; nm.textContent = x.name;
+    if (x.kind === "treat") { const ic = document.createElement("span"); ic.className = "ld-icon"; ic.textContent = treatIcon(x.name); nm.appendChild(ic); }
     const am = document.createElement("span"); am.className = "ld-amt"; am.textContent = x.amt;
     const pen = document.createElement("span"); pen.className = "ld-pen"; pen.textContent = "✎";
     row.append(tm, kd, nm, am, pen);

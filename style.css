@@ -382,3 +382,5 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .ld-kind { box-sizing: border-box; width: 64px; text-align: center; padding-left: 0; padding-right: 0; }
 .ld-name { flex: 1 1 0; }
 .ld-amt { white-space: nowrap; }
+
+.ld-icon { margin-left: 3px; font-size: 14px; white-space: nowrap; }
