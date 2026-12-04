@@ -923,7 +923,7 @@ function askTreatBuy(fid) {
     { name: "p", label: "1" + u + "の値段(税込・円)", type: "number", step: "0.01", value: "" },
     // 1袋の中身は買うたびに違うことがあるので、買った記録ごとに入れる(2026-12-04)
     { name: "bg", label: "1" + u + "の内容量(g・任意)", help: "買った袋ごとに違うときは、そのつど入れます", type: "number", step: "any", value: "" }];
-  if (w !== "回") fields.push({ name: "q", label: "1" + u + "に入っている" + w + "数(任意)", help: "何" + w + "入りかは、買うたびに違ってかまいません", type: "number", step: "any", value: "" });
+  fields.push({ name: "q", label: "1" + u + "に入っている" + w + "数(任意)", help: "何" + w + "入りかは、買うたびに違ってかまいません。入れると、フードタブに残りの数と何日分かが出ます(推定)", type: "number", step: "any", value: "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: lastShop("tb", fid), list: shopList() },
     { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) });
   askForm(f.name + " を買った", fields, v => {
@@ -989,7 +989,7 @@ function renderFoods() {
     // 在庫(2026-11-29)。おやつは数えない
     if (f.type === "pate") rows.push(["在庫", state.stockSet ? "未開封 " + Math.floor(Math.max(0, state.stock) / U) + "袋" + (state.stock > 0 && state.stock % U ? "+開けている袋 " + fmtBag(state.stock % U) : "") : null]);
     else if (isG(f.type)) { const i = dryInfo(f, Date.now()); rows.push(["在庫", i.set ? stockText(f, i.g) : null]); }
-    else rows.push(["在庫", "数えていません"]);
+    else rows.push(["在庫", treatStockText(f) || "数えていません(「買った」に入り数を入れると推定します)"]);
     if (f.short) rows.push(["短い名前", f.short]);
     if (f.type === "treat") rows.push(["1" + useOf(f) + "あたり", f.kcalUse ? fmtG(f.kcalUse) + "kcal" : null]);
     else {
@@ -1195,6 +1195,31 @@ function renderHistTab() {
 }
 const HIST_STEP = 40; let histN = HIST_STEP; // 履歴タブの「最近の記録」の表示件数
 const fname = id => (state.foodMap[id] && state.foodMap[id].name) || "(消したフード)";
+// おやつの残り(推定。2026-12-04)。入り数(q)を入れた最初の買った記録から後の「買った数×入り数」の合計から、あげた数を引く。
+// 1日の平均は直近14日(買ってから14日に満たなければその日数・3日未満は出さない)。入り数の無い買った記録・数え直しは反映されない
+function treatStock(f) {
+  const buys = events.filter(e => e && e.k === "tb" && e.f === f.fid && e.q > 0 && isFinite(e.t)).sort((a, b) => a.t - b.t);
+  if (!buys.length) return null;
+  const start = buys[0].t, now = Date.now(), DAY = 86400000;
+  const bought = buys.reduce((a, e) => a + (Number(e.n) > 0 ? Number(e.n) : 1) * e.q, 0);
+  const eaten = state.treats.filter(x => x.f === f.fid && x.t >= start).reduce((a, x) => a + x.n, 0);
+  const left = Math.max(0, bought - eaten);
+  const span = Math.min(14, (now - start) / DAY);
+  let days = null;
+  if (span >= 3 && left > 0) {
+    const e14 = state.treats.filter(x => x.f === f.fid && x.t >= now - span * DAY).reduce((a, x) => a + x.n, 0);
+    if (e14 > 0) days = Math.round(left / (e14 / span));
+  }
+  return { bought, eaten, left, days, over: bought - eaten < 0 };
+}
+function treatStockText(f) {
+  const s = treatStock(f); if (!s) return null;
+  const w = useOf(f);
+  let tx = "あと約" + trim(Math.round(s.left)) + w + "(推定)";
+  if (s.days !== null) tx += "・約" + s.days + "日分";
+  if (s.over) tx += "(買った記録より多くあげています)";
+  return tx;
+}
 // おやつを買った記録の追記:「・100g入り・50本入り・1本あたり11.6円」(入っている数と値段があるときだけ1つあたりの値段も出す。2026-12-04)
 function tbExtra(e) {
   const w = useOf(state.foodMap[e.f]), out = [];
