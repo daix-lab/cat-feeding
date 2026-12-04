@@ -1076,7 +1076,7 @@ function renderSpend() {
     const f = state.foodMap[fid] || { type: (events.find(e => e && e.f === fid && e.k === "tb") ? "treat" : "dry") };
     buyRows(fid).forEach(r => { const s = sum[ym(r.t)]; if (s) s[col(f)] += r.amt; });
   });
-  events.forEach(e => { if (e && e.k === "gb" && Number(e.p) > 0) { const s = sum[ym(e.t)]; if (s) s.goods += Number(e.p) * (Number(e.n) > 0 ? Number(e.n) : 1); } }); // 猫砂・猫草(2026-12-04)
+  events.forEach(e => { if (e && e.k === "gb" && !e.ud && Number(e.p) > 0) { const s = sum[ym(e.t)]; if (s) s.goods += Number(e.p) * (Number(e.n) > 0 ? Number(e.n) : 1); } }); // 猫砂・猫草(2026-12-04)
   events.forEach(e => { if (e && e.k === "vt" && Number(e.cost) > 0) { const s = sum[ym(e.t)]; if (s) s.vet += Number(e.cost); } });
   const head = h("div", "krow khead");
   ["月", "ウェット", "ドライ", "おやつ", "日用品", "通院", "合計"].forEach(x => head.appendChild(h("span", null, x)));
@@ -2236,14 +2236,14 @@ function goodsState() {
   const ev = events.filter(e => e && isFinite(e.t) && ["gd", "gb", "gu", "gr"].includes(e.k)).sort((a, b) => a.t - b.t || String(a.id).localeCompare(String(b.id)));
   const G = {}, order = [];
   for (const e of ev) if (e.k === "gd" && e.gid) {
-    if (!G[e.gid]) { G[e.gid] = { gid: e.gid, def: null, stock: 0, buys: [], uses: [], cycles: [], start: null }; order.push(e.gid); }
+    if (!G[e.gid]) { G[e.gid] = { gid: e.gid, def: null, stock: 0, buys: [], oldBuys: [], uses: [], cycles: [], start: null }; order.push(e.gid); }
     G[e.gid].def = e;
   }
   const EPS = 0.0001;
   for (const e of ev) {
     const g = G[e.gid]; if (!g || e.k === "gd") continue;
     const n = Number(e.n) > 0 ? Number(e.n) : (e.k === "gr" ? 0 : 1);
-    if (e.k === "gb") { const per = g.def.type === "grass" ? (Number(e.per) > 0 ? Number(e.per) : (Number(g.def.per) > 0 ? Number(g.def.per) : 1)) : 1; if (g.stock <= EPS) g.start = e.t; g.stock += n * per; g.buys.push(e); }
+    if (e.k === "gb") { const per = g.def.type === "grass" ? (Number(e.per) > 0 ? Number(e.per) : (Number(g.def.per) > 0 ? Number(g.def.per) : 1)) : 1; if (g.stock <= EPS) g.start = e.t; g.stock += n * per; (e.ud ? g.oldBuys : g.buys).push(e); }
     else if (e.k === "gu") { g.stock = Math.max(0, g.stock - n); g.uses.push({ t: e.t, n, add: e.kd === "add" }); if (g.stock <= EPS && g.start !== null) { g.cycles.push(e.t - g.start); g.start = null; } }
     else if (e.k === "gr") { g.stock = n; if (n <= EPS) { if (g.start !== null) g.cycles.push(e.t - g.start); g.start = null; } else if (g.start === null) g.start = e.t; }
   }
@@ -2297,7 +2297,7 @@ function goodsBuyText(e) {
   if (e.cap > 0) { tx += "・" + trim(e.cap) + cu + "入り"; if (e.p > 0 && cu) tx += "・1" + cu + "あたり " + fmtPrice(Math.round(e.p / e.cap * 100) / 100) + "円"; }
   return tx + (e.shop ? "・" + e.shop : "");
 }
-EV_TEXT.gb = goodsBuyText;
+EV_TEXT.gb = e => goodsBuyText(e) + (e.ud ? "・購入日不明(古い在庫)" : "");
 EV_TEXT.gu = e => gName(e.gid) + (gType(e.gid) === "grass" ? " を使い始めた " : e.kd === "add" ? " に砂を足した " : " を全部交換した ") + gAmt(e.n || 1, gStockUnit(e.gid));
 EV_TEXT.gr = e => gName(e.gid) + " の在庫を数え直し " + gAmt(e.n || 0, gStockUnit(e.gid));
 
@@ -2366,6 +2366,16 @@ function renderGoods() {
         r.appendChild(v); c.appendChild(r);
       });
     }
+    if (g.oldBuys.length) {
+      c.appendChild(h("div", "memo-lab", "購入日不明の古い在庫"));
+      g.oldBuys.forEach(b => {
+        const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", "日付不明"));
+        const v = h("span", "food-val", trim(b.n) + bu + (b.p ? "・" + gYen(b.p) + "円" : "")); v.appendChild(h("small", "shop-sub", b.shop || ""));
+        const fx = h("button", "outline small", "直す"); fx.type = "button"; fx.style.cssText = "min-height:34px;padding:2px 16px;font-size:15px;margin-top:4px;width:auto"; fx.addEventListener("click", () => editGoodsEvent(b)); v.appendChild(fx);
+        r.appendChild(v); c.appendChild(r);
+      });
+      c.appendChild(h("p", "note", "出費・値上がりグラフ・買う間隔には入っていません。日付が分かったら「直す」で入れます。"));
+    }
     const bt = h("div", "goods-btns");
     const mk = (tx, fn) => { const b = h("button", "outline small", tx); b.type = "button"; b.addEventListener("click", fn); bt.appendChild(b); };
     mk("買った", () => askGoodsBuy(g));
@@ -2384,7 +2394,7 @@ function renderGoods() {
     const now = new Date(), months = [];
     for (let i = 0; i < 6; i++) { const dd = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(dd.getFullYear() + "-" + pad(dd.getMonth() + 1)); }
     const sum = {}; months.forEach(m => sum[m] = { litter: 0, grass: 0 });
-    events.forEach(e => { if (e && e.k === "gb" && Number(e.p) > 0) { const dd = new Date(e.t), m = dd.getFullYear() + "-" + pad(dd.getMonth() + 1); if (sum[m]) sum[m][gType(e.gid) === "grass" ? "grass" : "litter"] += e.p * (Number(e.n) > 0 ? Number(e.n) : 1); } });
+    events.forEach(e => { if (e && e.k === "gb" && !e.ud && Number(e.p) > 0) { const dd = new Date(e.t), m = dd.getFullYear() + "-" + pad(dd.getMonth() + 1); if (sum[m]) sum[m][gType(e.gid) === "grass" ? "grass" : "litter"] += e.p * (Number(e.n) > 0 ? Number(e.n) : 1); } });
     const hd = h("div", "krow khead"); ["月", "猫砂", "猫草", "合計"].forEach(x => hd.appendChild(h("span", null, x))); t.appendChild(hd);
     months.forEach(m => {
       const r = h("div", "krow"); r.appendChild(h("span", null, Number(m.slice(5)) + "月"));
@@ -2441,10 +2451,11 @@ function askGoodsBuy(g) {
   if (grass) fields.push({ name: "per", label: "1" + u + "の入り数(個)", help: "3個入りなら 3", type: "number", step: "1", value: s.lastPer || 3, required: true });
   else if (d.capu || s.cap) fields.push({ name: "cap", label: "1" + u + "の内容量(" + (d.capu || "") + "・任意)", help: "袋ごとに違うときは、そのつど書き換えます", type: "number", step: "any", value: s.cap || "" });
   fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: shop, list: goodsShops() },
-    { name: "when", label: "購入日時", type: "datetime-local", value: localDT(Date.now()) });
+    { name: "unk", label: "購入日", help: "古い在庫で買った日が分からないときは「不明」。在庫には足しますが、出費・値上がりグラフ・買う間隔・前回の購入日には入れません", type: "select", options: [["0", "分かる(下の日時)"], ["1", "不明(古い在庫)"]], value: "0" },
+    { name: "when", label: "購入日時(「分かる」のとき)", type: "datetime-local", value: localDT(Date.now()) });
   askForm(d.name + " を買った", fields, v => {
     if (!(v.n > 0)) { toast(u + "の数を入れてください"); return; }
-    const e = { id: newId(), k: "gb", t: readDT(v.when), gid: g.gid, n: v.n };
+    const e = { id: newId(), k: "gb", t: v.unk === "1" ? Date.now() : readDT(v.when), gid: g.gid, n: v.n }; if (v.unk === "1") e.ud = true;
     if (v.p > 0) e.p = Math.round(v.p * 100) / 100;
     if (grass && v.per > 0) e.per = Math.round(v.per);
     if (!grass && v.cap > 0) e.cap = Math.round(v.cap * 100) / 100;
@@ -2493,14 +2504,17 @@ function editGoodsEvent(e) {
     if (grass) fields.push({ name: "per", label: "1" + unit + "の入り数(個)", type: "number", step: "1", value: e.per || "" });
     else fields.push({ name: "cap", label: "1" + unit + "の内容量(任意)", type: "number", step: "any", value: e.cap || "" });
     fields.push({ name: "shop", label: "購入先(任意)", type: "text", value: e.shop || "", list: goodsShops() });
+    if (e.ud) fields.unshift({ name: "unk", label: "購入日", help: "日付が分かったら「分かった」にして、下の日付・時刻を入れます", type: "select", options: [["1", "不明のまま"], ["0", "分かった(下の日付)"]], value: "1" });
   }
   askForm("記録を直す(" + EV_TEXT[e.k](e) + ")", fields, v => {
     const [y, mo, da] = String(v.date).split("-").map(Number);
     const t = new Date(y, mo - 1, da, Number(v.hh), Number(v.mm), 0, 0).getTime();
     if (!isFinite(t)) { toast("日付を入れてください"); return; }
-    if (t > Date.now()) { toast("いまより後の時刻にはできません"); return; }
+    const stay = e.ud && v.unk !== "0";
+    if (!stay && t > Date.now()) { toast("いまより後の時刻にはできません"); return; }
     if (!(v.n >= 0) || (e.k !== "gr" && !(v.n > 0))) { toast("数を入れてください"); return; }
-    const ne = Object.assign({}, e, { t, n: v.n });
+    const ne = Object.assign({}, e, { t: stay ? e.t : t, n: v.n });
+    if (e.ud && !stay) delete ne.ud;
     if (e.k === "gb") {
       if (v.p > 0) ne.p = Math.round(v.p * 100) / 100; else delete ne.p;
       if (grass) { if (v.per > 0) ne.per = Math.round(v.per); else delete ne.per; }
