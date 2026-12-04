@@ -373,3 +373,7 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .food-row.stock-row { align-items: center; margin: 6px 0 8px; padding: 10px 12px; background: #fff3d6; border: 2px solid #f0b94a; border-radius: 12px; }
 .stock-row .food-lab { color: #8a5a00; font-weight: 700; }
 .stock-row .food-val { font-size: 22px; line-height: 1.25; color: #3b2a1a; }
+.food-row.stock-ok { background: #e6f4ea; border-color: #2e7d4f; }
+.stock-ok .food-lab, .stock-ok .food-val { color: #1b5e3a; }
+.food-row.stock-low { background: #fdeaea; border-color: #d64545; }
+.stock-low .food-lab, .stock-low .food-val { color: #8e2020; }

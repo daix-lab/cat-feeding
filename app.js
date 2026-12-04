@@ -1003,8 +1003,14 @@ function renderFoods() {
     rows.push(["1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(前回の購入価格)" : "") : null]);
     if (f.shop) rows.push(["購入先", f.shop]);
     if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
+    // 在庫の行の色:足りているとき=緑・少ないとき=赤・分からないとき=黄(2026-12-04)。おやつは3日分未満、パテ・ドライ・ウェットは「在庫の知らせ」と同じ基準
+    let stockCls = " stock-none";
+    { const sv = (rows.find(x => x[0] === "在庫") || [])[1];
+      if (sv && f.type === "pate") stockCls = state.stockSet && limitUnits() > 0 && state.stock <= state.settings.alertDays * limitUnits() ? " stock-low" : " stock-ok";
+      else if (sv && isG(f.type)) stockCls = dryInfo(f, Date.now()).alert ? " stock-low" : " stock-ok";
+      else if (sv && f.type === "treat") { const ts = treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
     rows.forEach(([lab, val]) => {
-      const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" : "")); r.appendChild(h("span", "food-lab", lab));
+      const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + stockCls : "")); r.appendChild(h("span", "food-lab", lab));
       const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
@@ -2339,7 +2345,10 @@ function renderGoods() {
       if (!grass && s.cap && d.capu) rows.push(["1" + d.capu + "あたり", gYen(s.lastP / s.cap) + "円"]);
     } else rows.push(["1" + bu + "の値段", "未入力"]);
     if (d.shop) rows.push(["購入先", d.shop]);
-    rows.forEach(([lab, val]) => { const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" : "")); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
+    const gHas = g.buys.length || g.oldBuys.length || g.uses.length || g.stock > 0;
+    const gLow = grass ? s.left <= (s.lastPer || Number(d.per) || 3) + 0.0001 : s.left <= 1.0001; // 日用品はあと1袋(パック)以下で赤
+    const gCls = !gHas ? " stock-none" : gLow ? " stock-low" : " stock-ok";
+    rows.forEach(([lab, val]) => { const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + gCls : "")); r.appendChild(h("span", "food-lab", lab)); r.appendChild(h("span", "food-val", val)); c.appendChild(r); });
     if (!s.lastP) c.appendChild(h("p", "note", "値段は「買った」で入れると、出費に入ります(分からなければ空のままで大丈夫です)。"));
     else c.appendChild(h("p", "note", "値段は前回の購入価格です。"));
     // 店ごとの値段(1袋(パック)の平均。買った記録から)
