@@ -1090,6 +1090,52 @@ function renderSpend() {
     row.appendChild(tot); t.appendChild(row);
   });
 }
+// 値上がりのグラフ(商品ごとの、買ったときの1袋(個・パック)の値段の推移)(2026-12-04)
+let priceSel = "";
+function priceSeries() {
+  const out = [];
+  Object.values(state.foodMap).forEach(f => {
+    const pts = buyRows(f.fid).filter(r => r.p).map(r => ({ t: r.t, p: r.p, shop: r.shop })).sort((a, b) => a.t - b.t);
+    if (pts.length) out.push({ key: "f:" + f.fid, name: f.name, pts });
+  });
+  ((goodsCache && goodsCache.list) || []).forEach(g => {
+    const pts = g.buys.filter(b => Number(b.p) > 0).map(b => ({ t: b.t, p: Number(b.p), shop: b.shop || "" })).sort((a, b) => a.t - b.t);
+    if (pts.length) out.push({ key: "g:" + g.gid, name: g.def.name, pts });
+  });
+  return out;
+}
+function priceSvg(pts) {
+  const W = 340, H = 190, L = 44, R = 10, T = 12, B = 24;
+  let t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 - t0 < DAY) { t0 -= 7 * DAY; t1 += 7 * DAY; }
+  let lo = Math.min(...pts.map(x => x.p)), hi = Math.max(...pts.map(x => x.p)); const pad2 = Math.max((hi - lo) * 0.15, hi * 0.03, 1); lo -= pad2; hi += pad2;
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "wchart");
+  const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); add("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#eadcc4", "stroke-width": 1 }); add("text", { x: L - 4, y: y + 4, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, Math.round(v).toLocaleString("ja-JP")); }
+  add("polyline", { points: pts.map(x => X(x.t).toFixed(1) + "," + Y(x.p).toFixed(1)).join(" "), fill: "none", stroke: "#c27803", "stroke-width": 2.5, "stroke-linejoin": "round" });
+  pts.forEach(x => add("circle", { cx: X(x.t), cy: Y(x.p), r: 3.5, fill: "#fff", stroke: "#b26a00", "stroke-width": 2 }));
+  const dl = ts => { const d = new Date(ts); return d.getFullYear() % 100 + "/" + (d.getMonth() + 1) + "/" + d.getDate(); };
+  add("text", { x: L, y: H - 6, "font-size": 10, fill: "#8a6a42" }, dl(pts[0].t));
+  add("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 10, fill: "#8a6a42" }, dl(pts[pts.length - 1].t));
+  return svg;
+}
+function renderPriceChart() {
+  const box = $("priceBody"); if (!box) return; box.innerHTML = "";
+  const all = priceSeries();
+  if (!all.length) { box.appendChild(h("p", "note", "「買った」に値段を入れた記録が出てくると、ここに値段の推移が出ます。")); return; }
+  if (!all.some(x => x.key === priceSel)) priceSel = all[0].key;
+  const sel = document.createElement("select"); sel.className = "price-sel";
+  all.forEach(x => { const o = document.createElement("option"); o.value = x.key; o.textContent = x.name; if (x.key === priceSel) o.selected = true; sel.appendChild(o); });
+  sel.addEventListener("change", () => { priceSel = sel.value; renderPriceChart(); });
+  box.appendChild(sel);
+  const cur = all.find(x => x.key === priceSel), pts = cur.pts, first = pts[0], last = pts[pts.length - 1];
+  box.appendChild(priceSvg(pts));
+  const yen = n => Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString("ja-JP") : n.toFixed(2);
+  let msg = "買った記録 " + pts.length + "件。最初 " + yen(first.p) + "円 → 最新 " + yen(last.p) + "円";
+  if (pts.length > 1) { const d = last.p - first.p, pc = d / first.p * 100; msg += "(" + (d > 0 ? "+" : "") + yen(d) + "円・" + (d > 0 ? "+" : "") + pc.toFixed(1) + "%" + (d > 0 ? "の値上がり" : d < 0 ? "の値下がり" : "") + ")"; }
+  box.appendChild(h("p", "note", msg));
+  box.appendChild(h("p", "note", "1袋(個・パック)の値段(税込)です。店や内容量が違うと値段も変わるので、目安として見てください。"));
+}
 function askFood(f) {
   if (f) return askFoodFields(f.type, f);
   const cnt = ty => state.foods.filter(x => x.type === ty).length;
@@ -1176,6 +1222,7 @@ function renderHistTab() {
     t.appendChild(row);
   }
   renderSpend();
+  renderPriceChart();
   const L = $("evList"); L.innerHTML = "";
   const allList = events.filter(e => e && isFinite(e.t) && EV_TEXT[e.k]).slice().sort((a, b) => b.t - a.t);
   const list = allList.slice(0, histN);
@@ -2261,6 +2308,7 @@ function renderGoods() {
       if (s.lastAdd) rows.push(["前回の砂の追加", mdText(s.lastAdd) + "(" + dayN(Date.now() - s.lastAdd) + "日前)" + (s.addEvery ? "・平均 約" + dayN(s.addEvery) + "日ごと" : "")]);
       if (s.perUnit) rows.push(["使うペース", "1袋あたり 約" + trim(s.perUnit / DAY) + "日(推定)"]);
     }
+    { const lb = g.buys.length ? g.buys[g.buys.length - 1].t : 0; rows.push(["前回の購入日", lb ? mdText(lb) + "(" + dayN(Date.now() - lb) + "日前)" : "記録なし"]); } // 2026-12-04
     if (s.cycle) rows.push(["使い切るまで", "平均 約" + dayN(s.cycle) + "日(" + s.cycleN + "回)"]);
     if (s.buyEvery) rows.push(["買う間隔", "平均 約" + dayN(s.buyEvery) + "日ごと"]);
     // 1袋(パック)の量・値段は、1項目1行で短く出す(2026-12-04)
@@ -2286,6 +2334,16 @@ function renderGoods() {
         const v = h("span", "food-val", fmtPrice(x.avg) + "円");
         if (shops.length > 1 && i === 0) v.appendChild(h("span", "cheap", "いちばん安い"));
         v.appendChild(h("small", "shop-sub", "最後 " + mdText(x.last)));
+        r.appendChild(v); c.appendChild(r);
+      });
+    }
+    // 購入の記録(新しい順に3件)。日付・値段などを「直す」(2026-12-04)
+    if (g.buys.length) {
+      c.appendChild(h("div", "memo-lab", "購入の記録(新しい順・直近3件)"));
+      g.buys.slice().sort((a, b) => b.t - a.t).slice(0, 3).forEach(b => {
+        const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", dateStr(b.t)));
+        const v = h("span", "food-val", trim(b.n) + bu + (b.p ? "・" + gYen(b.p) + "円" : "・値段なし")); v.appendChild(h("small", "shop-sub", b.shop || ""));
+        const fx = h("button", "outline small", "直す"); fx.type = "button"; fx.style.cssText = "min-height:34px;padding:2px 16px;font-size:15px;margin-top:4px;width:auto"; fx.addEventListener("click", () => editGoodsEvent(b)); v.appendChild(fx);
         r.appendChild(v); c.appendChild(r);
       });
     }
