@@ -369,7 +369,7 @@ function renderLast(now) {
     const tm = document.createElement("span"); tm.className = "ld-time"; tm.textContent = dt.getHours() + ":" + pad(dt.getMinutes());
     const kd = document.createElement("span"); kd.className = "ld-kind ld-" + x.kind; kd.textContent = KIND[x.kind];
     const nm = document.createElement("span"); nm.className = "ld-name"; nm.textContent = x.name;
-    if (x.kind === "treat") { const ic = document.createElement("span"); ic.className = "ld-icon"; ic.textContent = treatIcon(x.name); nm.appendChild(ic); }
+    if (x.kind === "treat") { const ic = document.createElement("span"); ic.className = "ld-icon"; ic.textContent = treatIcon(x.name); nm.insertBefore(ic, nm.firstChild); }
     const am = document.createElement("span"); am.className = "ld-amt"; am.textContent = x.amt;
     const pen = document.createElement("span"); pen.className = "ld-pen"; pen.textContent = "✎";
     row.append(tm, kd, nm, am, pen);
