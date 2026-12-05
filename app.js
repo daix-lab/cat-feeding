@@ -272,7 +272,9 @@ function render() {
   renderTreats();
   renderFoods();
   renderGoods();
+  renderBuyCard();
   renderHistTab();
+  renderMonth();
   renderCat();
   renderHistory(today, totals);
 }
@@ -417,9 +419,26 @@ function renderHistory(today, totals) {
 /* ---------- 操作 ---------- */
 // 画面にはすぐ出し、保存・共有は store に任せる(共有の返事が来たら置き換わる)
 // by=記録した人の呼び名(設定で入れたときだけ。2人で使うので「だれがあげたか」を出すため。2026-11-29)
-function addEvent(e) { const me = myName(); if (me && !e.by) e.by = me; events.push(e); refresh(); store.add(e); }
+let lastAdd = null; // 直前に足した記録(お知らせの「取り消す」ボタンで消す。2026-12-05)
+function addEvent(e) { const me = myName(); if (me && !e.by) e.by = me; events.push(e); lastAdd = { e, at: Date.now() }; refresh(); store.add(e); }
+// 足した記録を1件、取り消す(お知らせの「取り消す」ボタン)
+function undoEvent(e) {
+  const cur = events.find(x => x && x.id === e.id); // 保存先から返ってきた記録は別のものに入れ替わるので、番号で探す
+  if (!cur) { toast("もう取り消されています", 2600, false); return; }
+  events = events.filter(x => x !== cur); lastAdd = null; refresh(); store.remove(cur);
+  toast("取り消しました", 2600, false);
+}
+// 同じボタンが1.5秒以内に続けて押されたら、2回目は入れない(ダブルタップの二重記録を防ぐ。2026-12-05)
+let lastTap = { key: "", at: 0 };
+function quickRepeat(key) {
+  const n = Date.now(), r = lastTap.key === key && n - lastTap.at < 1500;
+  lastTap = { key, at: n };
+  if (r) toast("続けて押されたので、2回目は記録しませんでした", 2600, false);
+  return r;
+}
 
 function record(u) {
+  if (quickRepeat("f" + u)) return;
   addEvent({ id: newId(), k: "f", t: Date.now(), u });
   if (navigator.vibrate) navigator.vibrate(30);
   const today = dayKey(Date.now());
@@ -434,7 +453,8 @@ function undo() {
   const KIND = { pate: "ウェット", dry: "ドライ", wet: "ウェット", treat: "おやつ" };
   events = events.filter(e => e !== last.raw); refresh();
   store.remove(last.raw);
-  toast(KIND[last.kind] + " " + (last.name ? last.name + " " : "") + last.amt + " の記録を取り消しました");
+  // 6秒のあいだ「やり直す」で元に戻せる(押し間違いの取り消しを、さらに取り消す。2026-12-05)
+  toast(KIND[last.kind] + " " + (last.name ? last.name + " " : "") + last.amt + " の記録を取り消しました", 6000, { label: "やり直す", fn: () => { addEvent(last.raw); toast("記録をもとに戻しました", 2600, false); } });
 }
 // 前回の記録の時刻を直す(日付はそのまま。いまより後になるときは前の日にする)
 function editLastTime(entry) {
@@ -573,8 +593,15 @@ function askBuy(bags) {
 function saveSettings(s) { rawSettingsCache = s; refresh(); store.saveSettings(s); }
 
 let toastTimer;
-function toast(msg, ms) {
+// act={label,fn}:お知らせに押せるボタンを付ける。act を省くと、記録を足した直後のお知らせには「取り消す」が付く。false なら付けない(2026-12-05)
+function toast(msg, ms, act) {
   const t = $("toast"); t.textContent = msg; t.hidden = false;
+  if (act === undefined && lastAdd && Date.now() - lastAdd.at < 600) { const ev = lastAdd.e; act = { label: "取り消す", fn: () => undoEvent(ev) }; }
+  if (act) {
+    const b = h("button", "toast-act", act.label); b.type = "button";
+    b.addEventListener("click", () => { t.hidden = true; clearTimeout(toastTimer); act.fn(); });
+    t.appendChild(b); ms = Math.max(ms || 0, 6000);
+  }
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
 }
 
@@ -756,7 +783,7 @@ function alertLines() {
     const i = dryInfo(f, Date.now());
     if (i.alert) L.push(f.name + "の在庫が残り約" + Math.ceil(i.days) + "日分です(推定)。買い足してください");
   }
-  return L.concat(appetiteAlertLines(), prevAlertLines(), allergyAlertLines(), backupAlertLines());
+  return L.concat(buyAlertLines(), appetiteAlertLines(), prevAlertLines(), allergyAlertLines(), backupAlertLines());
 }
 // 食欲の知らせ:きのう・おとといの2日とも、その前の7日の平均の7割(目安・仮)より少ないとき(2026-11-29)
 // 量はカロリーで比べる(カロリー未入力のフードは入らないが、毎日同じように入らないので比べられる)。前の7日のうち記録がある日が5日未満なら出さない
@@ -955,7 +982,11 @@ function askTreatOpen(fid) {
     { name: "note", type: "note", help: "新しい" + u + "を開けたときに押します。いま使っている" + u + "を開けた日が分かれば、日時を直して入れてください(前の" + u + "の開けた日も、日時を直して足せます)。2つ以上入れると、1" + u + "が何" + useOf(f) + "分かが出ます。" },
     { name: "when", label: "開けた日時", type: "datetime-local", value: localDT(Date.now()) }],
   v => {
-    addEvent({ id: newId(), k: "to", t: readDT(v.when), f: fid });
+    const t = readDT(v.when);
+    // 同じおやつを半日以内にも開けた記録があるときは、確かめる(押し間違いで逆算がずれないように。2026-12-05)
+    const near = events.find(e => e && e.k === "to" && e.f === fid && Math.abs(e.t - t) < 12 * 3600000);
+    if (near && !confirm("「" + f.name + "」は、" + mdText(near.t) + " " + new Date(near.t).getHours() + ":" + pad(new Date(near.t).getMinutes()) + " にも" + u + "を開けた記録があります。\nもう1つ足しますか?")) return;
+    addEvent({ id: newId(), k: "to", t, f: fid });
     toast(f.name + " の" + u + "を開けた記録を入れました");
   });
 }
@@ -1040,7 +1071,7 @@ function renderTreats() {
       const right = h("span", "treat-right");
       right.appendChild(h("small", null, "今日")); right.appendChild(h("span", "treat-count"));
       b.append(left, right);
-      b.addEventListener("click", () => { addEvent({ id: newId(), k: "tr", t: Date.now(), f: f.fid, n: 1 }); toast(f.name + " を記録しました"); });
+      b.addEventListener("click", () => { if (quickRepeat("tr" + f.fid)) return; addEvent({ id: newId(), k: "tr", t: Date.now(), f: f.fid, n: 1 }); toast(f.name + " を記録しました"); });
       const wrap = h("div", "treat-item"); wrap.appendChild(b);
       const bb = h("button", "outline small", "買った"); bb.type = "button"; bb.addEventListener("click", () => askTreatBuy(f.fid));
       const ob = h("button", "outline small", "袋を開けた"); ob.type = "button"; ob.addEventListener("click", () => askTreatOpen(f.fid));
@@ -1161,13 +1192,11 @@ function shopPrices(f) {
   });
   return Object.values(by).map(g => Object.assign(g, { avg: g.sum / g.q })).sort((a, b) => a.avg - b.avg);
 }
-// 月ごとの出費(買った金額。値段を入れていない買い物は入らない)(2026-11-29)
-function renderSpend() {
-  const t = $("spendTable"); t.innerHTML = "";
-  const now = new Date(), months = [];
-  for (let i = 0; i < 6; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + "-" + pad(d.getMonth() + 1)); }
+// 月ごとの出費の集計(月ごとの出費の表と、月のまとめで使う。2026-12-05)
+const monthKey = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+function spendByMonth(months) {
   const sum = {}; months.forEach(m => sum[m] = { wet: 0, dry: 0, treat: 0, goods: 0, vet: 0 });
-  const ym = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+  const ym = monthKey;
   const col = f => f.type === "pate" || f.type === "wet" ? "wet" : f.type === "dry" ? "dry" : "treat";
   const fids = Object.keys(state.foodMap);
   events.forEach(e => { if (e && (e.k === "db" || e.k === "tb") && e.f && !fids.includes(e.f)) fids.push(e.f); }); // 消したフードの買い物も入れる
@@ -1177,6 +1206,14 @@ function renderSpend() {
   });
   events.forEach(e => { if (e && e.k === "gb" && !e.ud && Number(e.p) > 0) { const s = sum[ym(e.t)]; if (s) s.goods += Number(e.p) * (Number(e.n) > 0 ? Number(e.n) : 1); } }); // 猫砂・猫草(2026-12-04)
   events.forEach(e => { if (e && e.k === "vt" && Number(e.cost) > 0) { const s = sum[ym(e.t)]; if (s) s.vet += Number(e.cost); } });
+  return sum;
+}
+// 月ごとの出費(買った金額。値段を入れていない買い物は入らない)(2026-11-29)
+function renderSpend() {
+  const t = $("spendTable"); t.innerHTML = "";
+  const now = new Date(), months = [];
+  for (let i = 0; i < 6; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + "-" + pad(d.getMonth() + 1)); }
+  const sum = spendByMonth(months);
   const head = h("div", "krow khead");
   ["月", "ウェット", "ドライ", "おやつ", "日用品", "通院", "合計"].forEach(x => head.appendChild(h("span", null, x)));
   t.appendChild(head);
@@ -1582,6 +1619,7 @@ function weightChange(now) {
 function renderCat() {
   const box = $("catBody"); box.innerHTML = "";
   const now = Date.now(), s = state.settings, cat = state.cat;
+  const vb = h("button", "primary wide", "🩺 獣医さん向けの一覧を見る"); vb.type = "button"; vb.addEventListener("click", showVet); box.appendChild(vb);
   // 基本情報
   let c = h("section", "card"); c.appendChild(h("div", "card-title", "基本情報"));
   const pr = h("div", "photo-row");
@@ -2182,17 +2220,30 @@ function showSettings(on) {
   if (on) fillSettings();
   window.scrollTo(0, 0);
 }
-function exportBackup() {
+// バックアップの書き出し。share=true なら、スマホの「共有」の画面を開き、ドライブなどに直接送れる(2026-12-05)
+async function exportBackup(share) {
   const out = { app: "cat-feeding", version: 2, exportedAt: new Date().toISOString(), settings: state.settings, events: events.map(e => Object.assign({}, e)) };
   const blob = new Blob([JSON.stringify(out, null, 1)], { type: "application/json" });
   const n = new Date();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "ナギのごはん記録バックアップ_" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + ".json";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const name = "ナギのごはん記録バックアップ_" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + ".json";
+  if (share) {
+    try { await navigator.share({ files: [new File([blob], name, { type: "application/json" })], title: "ごはん記録バックアップ" }); }
+    catch (e) {
+      if (e && e.name === "AbortError") toast("やめました(まだ書き出していません)");
+      else toast("送れませんでした。下の「このスマホに保存」を使ってください", 4000);
+      return;
+    }
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
   saveSettings(Object.assign({}, state.settings, { lastBackup: Date.now() }));
-  toast("バックアップを書き出しました");
+  toast(share ? "バックアップを送りました(送り先で保存できたか確かめてください)" : "バックアップをこのスマホに書き出しました(ドライブなどにも置くと安心です)", 4000);
+}
+function canShareFile() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "a.json", { type: "application/json" })] })); } catch (e) { return false; }
 }
 
 // 前の版(このスマホだけ)の記録 → できごとの並び
@@ -2254,6 +2305,149 @@ function importBackup(file) {
   r.readAsText(file);
 }
 
+/* ---------- そろそろ買う・月のまとめ・獣医さん向けの一覧(2026-12-05 ユーザー指示) ---------- */
+// 在庫があと何日分かを、全部の品物で集める(どれも推定)。thr=この日数以下なら「そろそろ買う」。x=true は、すでに別の知らせがあるフード以外
+function buyItems() {
+  const out = [], a = state.settings;
+  if (state.stockSet && limitUnits() > 0) out.push({ name: fname("pate"), days: state.stock / limitUnits(), thr: a.alertDays });
+  for (const f of state.foods) {
+    if (isG(f.type)) { const i = dryInfo(f, Date.now()); if (i.set && i.days !== null) out.push({ name: f.name, days: i.days, thr: a.dryAlertDays }); }
+    else if (f.type === "treat") {
+      const b = treatBags(f), s = b ? null : (treatStock(f) || treatStockG(f));
+      const d = b && b.days !== null ? b.days : (s && s.days !== null ? s.days : null);
+      if (d !== null) out.push({ name: f.name, days: d, thr: a.alertDays, x: true });
+    }
+  }
+  goodsState().list.forEach(g => { const s = goodsStats(g); if (s.daysLeft !== null) out.push({ name: g.def.name, days: s.daysLeft, thr: a.alertDays, x: true }); });
+  return out.sort((p, q) => p.days - q.days);
+}
+function buyAlertLines() {
+  return buyItems().filter(i => i.x && i.days <= i.thr).map(i => i.name + "が残り約" + Math.max(1, Math.ceil(i.days)) + "日分です(推定)。そろそろ買う目安です");
+}
+function renderBuyCard() {
+  const items = buyItems().slice(0, 8), box = $("buyList"); box.innerHTML = "";
+  $("buyCard").hidden = !items.length;
+  items.forEach(i => {
+    const low = i.days <= i.thr, r = h("div", "food-row" + (low ? " buy-low" : ""));
+    const lab = h("span", "food-lab", i.name); if (low) lab.appendChild(h("span", "buy-tag", "そろそろ"));
+    r.appendChild(lab);
+    r.appendChild(h("span", "food-val", "あと約" + Math.max(0, Math.round(i.days)) + "日(" + mdText(Date.now() + i.days * DAY) + "ごろまで)"));
+    box.appendChild(r);
+  });
+}
+
+// 月のまとめ
+let monthOff = 0; // 0=今月・-1=先月
+function monthInfo(off) {
+  const n = new Date(), d = new Date(n.getFullYear(), n.getMonth() + off, 1);
+  const ym = d.getFullYear() + "-" + pad(d.getMonth() + 1), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const today = dayKey(Date.now()), keys = [];
+  for (let i = 1; i <= last; i++) { const k = ym + "-" + pad(i); if (k <= today) keys.push(k); }
+  return { ym, keys, y: d.getFullYear(), m: d.getMonth() + 1 };
+}
+function monthLines(off) {
+  const mi = monthInfo(off), L = [];
+  if (!mi.keys.length) return [["", ["まだ記録がありません"]]];
+  const totals = dayTotals(), tg = targetKcal();
+  // 食事
+  const ks = mi.keys.map(k => kcalOfDay(k)).filter(c => c.total > 0);
+  const eat = [];
+  if (ks.length) {
+    const avg = ks.reduce((s, c) => s + c.total, 0) / ks.length, unk = ks.some(c => c.unknown);
+    eat.push("1日の平均 " + r0(avg) + "kcal(記録のある" + ks.length + "日)" + (unk ? "・仮(カロリー未入力のフードあり)" : ""));
+    if (tg) eat.push("いまの目安 " + r0(tg.kcal) + "kcal の約" + Math.round(avg / tg.kcal * 100) + "%(" + (tg.vet ? "獣医さん確認" : "推定") + ")");
+  } else eat.push("ごはんの記録がありません");
+  const over = mi.keys.filter(k => totals[k] > adjLimit(k, totals)).length;
+  eat.push("カルカンの上限を超えた日 " + over + "日");
+  L.push(["食事", eat]);
+  // おやつ
+  const tr = [];
+  state.foods.filter(f => f.type === "treat").forEach(f => {
+    const n = state.treats.filter(x => x.f === f.fid && mi.keys.includes(dayKey(x.t))).reduce((s, x) => s + x.n, 0);
+    if (n > 0) tr.push(f.name + " " + trim(n) + useOf(f));
+  });
+  if (tr.length) L.push(["おやつ", tr]);
+  // 体重
+  const ws = state.weights.filter(p => monthKey(p.t) === mi.ym);
+  const prevM = monthInfo(off - 1).ym, wp = state.weights.filter(p => monthKey(p.t) === prevM);
+  const wl = [];
+  if (ws.length) {
+    const first = ws[0], last = ws[ws.length - 1];
+    wl.push(ws.length === 1 ? "測った回数 1回:" + fmtKg(last.w) : "月の初め " + fmtKg(first.w) + " → 月の終わり " + fmtKg(last.w) + "(" + (last.w - first.w >= 0 ? "+" : "−") + Math.abs(last.w - first.w).toFixed(2) + "kg・" + ws.length + "回測定)");
+    if (wp.length) { const m1 = meanOf(ws.map(p => p.w)), m0 = meanOf(wp.map(p => p.w)); wl.push("前の月の平均との差 " + (m1 - m0 >= 0 ? "+" : "−") + Math.abs(m1 - m0).toFixed(2) + "kg"); }
+    wl.push("(体重計の誤差 ±" + state.settings.scaleStep + "kgほど・推定)");
+  } else wl.push("体重の記録がありません");
+  L.push(["体重", wl]);
+  // 出費
+  const sp = spendByMonth([mi.ym, prevM]), cur = sp[mi.ym], prv = sp[prevM];
+  const tot = s => s.wet + s.dry + s.treat + s.goods + s.vet, yen = n => Math.round(n).toLocaleString("ja-JP") + "円";
+  const spl = ["合計 " + yen(tot(cur)) + (tot(prv) > 0 ? "(前の月より " + (tot(cur) - tot(prv) >= 0 ? "+" : "−") + yen(Math.abs(tot(cur) - tot(prv))) + ")" : "")];
+  spl.push("ウェット " + yen(cur.wet) + "・ドライ " + yen(cur.dry) + "・おやつ " + yen(cur.treat));
+  spl.push("日用品 " + yen(cur.goods) + "・通院 " + yen(cur.vet));
+  spl.push("(値段を入れていない買い物は入りません)");
+  L.push(["出費", spl]);
+  // 通院
+  const vt = events.filter(e => e && e.k === "vt" && isFinite(e.t) && monthKey(e.t) === mi.ym).sort((a, b) => a.t - b.t);
+  if (vt.length) L.push(["通院", vt.map(e => mdText(e.t) + " " + (e.hospital || "") + (e.what ? "・" + e.what : ""))]);
+  return L;
+}
+function renderMonth() {
+  const mi = monthInfo(monthOff), box = $("monthBody"); box.innerHTML = "";
+  $("monthLabel").textContent = mi.y + "年" + mi.m + "月" + (monthOff === 0 ? "(いままで)" : "");
+  $("monthNext").disabled = monthOff >= 0;
+  monthLines(monthOff).forEach(([title, lines]) => {
+    if (title) box.appendChild(h("div", "month-sec", title));
+    lines.forEach(x => box.appendChild(h("p", "note", x)));
+  });
+}
+
+// 獣医さん向けの一覧(直近14日の食事・体重・通院・予防などを1画面に。コピーして送れる)
+function vetSections() {
+  const now = Date.now(), cat = state.cat, S = [];
+  const bi = [];
+  bi.push((cat.name || "名前未入力") + (cat.birth ? "・" + ageText(cat.birth) + "(" + cat.birth.replace(/-/g, "/") + "生まれ)" : "") + (SEX[cat.sex] ? "・" + SEX[cat.sex] : "") + (cat.neut ? "・避妊去勢" + NEUT[cat.neut] : ""));
+  if (cat.hospital) bi.push("かかりつけ:" + cat.hospital);
+  S.push(["基本", bi]);
+  const mm = [];
+  [["持病", cat.disease], ["飲んでいる薬", cat.meds], ["アレルギー", cat.allergy]].forEach(([l, v]) => { if (v) mm.push(l + ":" + v); });
+  S.push(["持病・薬・アレルギー", mm.length ? mm : ["未入力"]]);
+  const wl = [], cw = currentWeight();
+  if (cw !== null) wl.push("いまの体重 " + fmtKg(cw) + (Number(cat.goal) > 0 ? "(目標 " + cat.goal + "kg)" : "") + "・" + weightChange(now));
+  state.weights.slice(-6).forEach(p => wl.push(mdText(p.t) + " " + fmtKg(p.w)));
+  [["dr", "Dr.の体型評価"], ["us", "私たちの体型評価"]].forEach(([w, n]) => { const b = latestBcs(w); if (b) wl.push(n + " " + b.s + "/9(" + mdText(b.t) + ")"); });
+  S.push(["体重", wl.length ? wl : ["記録なし"]]);
+  // 食事:直近14日
+  const keys = []; for (let i = 0; i < 14; i++) keys.push(shiftKey(dayKey(now), -i));
+  const cs = keys.map(k => kcalOfDay(k)).filter(c => c.total > 0), tg = targetKcal(), el = [];
+  if (cs.length) {
+    const avg = cs.reduce((s, c) => s + c.total, 0) / cs.length;
+    el.push("直近14日の1日平均 " + r0(avg) + "kcal(記録のある" + cs.length + "日)" + (tg ? "/目安 " + r0(tg.kcal) + "kcal(" + (tg.vet ? "獣医さん確認" : "推定") + ")" : "") + (cs.some(c => c.unknown) ? "・仮(カロリー未入力のフードあり)" : cs.some(c => c.est) ? "・目分量を含む(推定)" : ""));
+    const inK = x => keys.includes(dayKey(x.t));
+    const pu = state.logs.filter(inK).reduce((s, l) => s + l.u, 0);
+    if (pu > 0) el.push(shortName(state.foodMap.pate) + " 1日平均 " + trim(Math.round(pu / U / cs.length * 100) / 100) + "袋");
+    state.foods.filter(f => isG(f.type)).forEach(f => { const g = state.dryFeeds.filter(d => d.f === f.fid && inK(d)).reduce((s, d) => s + d.g, 0); if (g > 0) el.push(f.name + " 1日平均 " + fmtG(g / cs.length) + "g"); });
+    state.foods.filter(f => f.type === "treat").forEach(f => { const n = state.treats.filter(x => x.f === f.fid && inK(x)).reduce((s, x) => s + x.n, 0); if (n > 0) el.push(f.name + " 14日で " + trim(n) + useOf(f)); });
+  } else el.push("直近14日のごはんの記録がありません");
+  appetiteAlertLines().forEach(x => el.push("※" + x));
+  S.push(["食事(直近14日)", el]);
+  const vts = events.filter(e => e && e.k === "vt" && isFinite(e.t)).sort((a, b) => b.t - a.t).slice(0, 3);
+  S.push(["通院(新しい3件)", vts.length ? vts.map(e => dateStr(e.t).replace(/-/g, "/") + " " + (e.hospital || "") + (e.what ? "・" + e.what : "") + (e.memo ? "(" + e.memo + ")" : "")) : ["記録なし"]]);
+  S.push(["予防・健診", prevView().map(p => p.name + ":前回 " + (p.last ? p.last.replace(/-/g, "/") : "未入力") + (p.next ? "・次回 " + p.next.replace(/-/g, "/") + "(" + daysLabel(p.days) + ")" : ""))]);
+  return S;
+}
+function showVet() {
+  const S = vetSections(), box = $("vetBody"); box.innerHTML = "";
+  box.appendChild(h("p", "note", "作った日:" + dateStr(Date.now()).replace(/-/g, "/") + "(「推定」「仮」は目安です。診断ではありません)"));
+  S.forEach(([t, ls]) => { box.appendChild(h("h4", null, t)); ls.forEach(x => box.appendChild(h("p", null, x))); });
+  $("dlgVet").showModal();
+}
+function copyVet() {
+  const txt = "【" + (state.cat.name || "猫") + " 獣医さん向けの一覧 " + dateStr(Date.now()).replace(/-/g, "/") + "】\n" + vetSections().map(([t, ls]) => "■" + t + "\n" + ls.map(x => "・" + x).join("\n")).join("\n\n");
+  const ok = () => toast("コピーしました。メモやメッセージに貼り付けられます", 3000, false);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, () => toast("コピーできませんでした", 2600, false));
+  else toast("コピーできませんでした", 2600, false);
+}
+
 /* ---------- 起動 ---------- */
 async function init() {
   const sel = $("setCutoff");
@@ -2279,7 +2473,9 @@ async function init() {
     try { if (v) localStorage.setItem(MEKEY, v); else localStorage.removeItem(MEKEY); } catch (er) { toast("保存できませんでした"); return; }
     e.target.value = v; toast(v ? "呼び名を「" + v + "」にしました" : "呼び名を消しました");
   });
-  $("btnExport").addEventListener("click", exportBackup);
+  $("btnExport").addEventListener("click", () => exportBackup(false));
+  $("btnShareBackup").hidden = !canShareFile();
+  $("btnShareBackup").addEventListener("click", () => exportBackup(true));
   $("btnImport").addEventListener("click", () => $("fileImport").click());
   $("fileImport").addEventListener("change", e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ""; });
   $("dlg2Cancel").addEventListener("click", () => $("dlg2").close("cancel"));
@@ -2294,6 +2490,10 @@ async function init() {
     await store.reconnect();
   });
   $("btnMoveV1").addEventListener("click", moveV1);
+  $("monthPrev").addEventListener("click", () => { monthOff--; renderMonth(); });
+  $("monthNext").addEventListener("click", () => { if (monthOff < 0) { monthOff++; renderMonth(); } });
+  $("vetClose").addEventListener("click", () => $("dlgVet").close());
+  $("vetCopy").addEventListener("click", copyVet);
   $("btnLogin").addEventListener("click", () => store && store.login());
   $("btnLogoutGate").addEventListener("click", () => store && store.logout());
   $("btnLogout").addEventListener("click", () => { if (confirm("ログアウトしますか?")) store.logout(); });

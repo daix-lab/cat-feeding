@@ -98,6 +98,12 @@
     <button id="btnRecount" class="outline" type="button">在庫を数え直す</button>
   </section>
 
+  <section class="card" id="buyCard" hidden>
+    <div class="card-title">そろそろ買う?(在庫のもつ日数・推定)</div>
+    <div id="buyList"></div>
+    <p class="note">フード・おやつ・日用品の、いまの在庫があと何日分かを、少ない順に並べています。買う目安の日数は、設定の「在庫アラート」の日数です。</p>
+  </section>
+
   <section class="card">
     <div class="card-title">ドライ・ウェット</div>
     <div id="dryList"></div>
@@ -137,6 +143,15 @@
 </div>
 
 <div id="tab-hist" class="tab" hidden>
+  <section class="card" id="monthCard">
+    <div class="card-title">月のまとめ</div>
+    <div class="month-nav">
+      <button id="monthPrev" class="outline small" type="button">◀ 前の月</button>
+      <span id="monthLabel" class="month-label"></span>
+      <button id="monthNext" class="outline small" type="button">次の月 ▶</button>
+    </div>
+    <div id="monthBody"></div>
+  </section>
   <section class="card">
     <div class="card-title">日ごとのカロリー（直近14日）</div>
     <div id="kcalTable" class="ktable"></div>
@@ -230,7 +245,13 @@
     <div class="card-title">バックアップ</div>
     <p class="note">ときどき書き出しておくと安心です。<br>読み込むと、いまの記録がバックアップの中身に置き換わります。</p>
     <p id="backupLine" class="note"></p>
-    <button id="btnExport" class="outline" type="button">バックアップを書き出す</button>
+    <details class="kdetail more"><summary>置き場所のおすすめ</summary>
+      <p class="note">スマホの中だけに置くと、スマホをなくしたり壊れたりしたときに、バックアップも一緒になくなります。</p>
+      <p class="note">1. Google ドライブに「ごはん記録バックアップ」のフォルダを作り、2人で共有します。<br>2. 下の「ドライブなどに送る」を押して、そのフォルダを選びます(月に1回)。<br>3. ファイル名に日付が入ります。古いものは、直近3か月ぶんだけ残して消します。</p>
+      <p class="note">バックアップには、猫の記録と設定だけが入っています(パスワードは入っていません)。</p>
+    </details>
+    <button id="btnShareBackup" class="outline" type="button" hidden>書き出して、ドライブなどに送る(おすすめ)</button>
+    <button id="btnExport" class="outline" type="button">バックアップを書き出す(このスマホに保存)</button>
     <button id="btnImport" class="outline" type="button">バックアップを読み込む</button>
     <input id="fileImport" type="file" accept=".json,application/json" hidden>
   </div>
@@ -267,6 +288,15 @@
     </div>
     <button id="dlg2Del" class="outline danger" type="button" hidden>この項目を削除</button>
   </form>
+</dialog>
+
+<dialog id="dlgVet">
+  <div class="dlg-title">獣医さん向けの一覧</div>
+  <div id="vetBody" class="vet-body"></div>
+  <div class="dlg-btns">
+    <button id="vetCopy" class="outline" type="button">コピー</button>
+    <button id="vetClose" class="primary" type="button">閉じる</button>
+  </div>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>

@@ -387,3 +387,19 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .treat-btns { display: flex; gap: 8px; }
 .treat-btns .outline.small { flex: 1; margin-top: 6px; }
 .stock-sub { font-size: 15px; font-weight: 700; line-height: 1.35; margin-top: 3px; }
+
+/* 2026-12-05:取り消すボタンつきのお知らせ・そろそろ買う・月のまとめ・獣医さん向けの一覧 */
+.toast .toast-act { margin-left: 12px; min-height: 36px; padding: 4px 14px; border: 2px solid #fff; border-radius: 18px; background: transparent; color: #fff; font-size: 15px; font-weight: 800; }
+.toast .toast-act:active { background: rgba(255,255,255,.25); }
+.food-row.buy-low { background: #fdeaea; border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.buy-low .food-lab, .buy-low .food-val { color: #8e2020; }
+.buy-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: #d64545; color: #fff; font-size: 12px; }
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.month-nav .outline.small { width: auto; margin-top: 0; padding: 0 12px; min-height: 40px; font-size: 14px; }
+.month-nav .outline:disabled { opacity: .4; }
+.month-label { font-weight: 800; font-size: 17px; }
+.month-sec { margin-top: 12px; font-size: 13px; font-weight: 700; color: #8a6a42; }
+.vet-body { margin-top: 10px; max-height: 62vh; overflow-y: auto; font-size: 14px; }
+.vet-body h4 { margin: 12px 0 4px; font-size: 14px; color: #8a6a42; }
+.vet-body p { margin: 2px 0; white-space: pre-line; }
+#dlgVet .dlg-btns { margin-top: 14px; }
