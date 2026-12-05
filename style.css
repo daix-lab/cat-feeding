@@ -386,3 +386,4 @@ a.tel { color: #1a5fb4; text-decoration: underline; }
 .ld-icon { margin-right: 3px; font-size: 14px; white-space: nowrap; }
 .treat-btns { display: flex; gap: 8px; }
 .treat-btns .outline.small { flex: 1; margin-top: 6px; }
+.stock-sub { font-size: 15px; font-weight: 700; line-height: 1.35; margin-top: 3px; }

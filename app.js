@@ -995,15 +995,17 @@ function treatBags(f) {
   return { opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: bg && avgN ? bg / avgN : null, cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
 }
 function treatBagsText(f, b) {
-  const u = f.unit, w = useOf(f), p = [];
-  if (b.unopened !== null) p.push("未開封 " + b.unopened + u); else p.push("(買った記録が、開けた" + u + "の数より少ないです)");
-  if (b.noOpen) p.push("開けている" + u + "なし");
-  else if (b.openLeft !== null) p.push("開けている" + u + " あと約" + trim(Math.round(b.openLeft)) + w + "(推定)");
-  else if (b.openFr !== null) p.push("開けている" + u + " 残り約" + Math.round(b.openFr * 100) + "%(目分量)");
-  else p.push("開けている" + u + "(次の" + u + "を開けると、1" + u + "が何" + w + "か分かります)");
-  let tx = p.join("+");
-  if (b.days !== null) tx += "・全部で約" + b.days + "日分";
-  return tx;
+  // 行ごとに分けて返す(1行目=未開封・2行目=開けている袋・3行目=日数・最後=ひと言)。画面では1行目を大きく、あとを小さく出す
+  const u = f.unit, w = useOf(f), L = [];
+  L.push(b.unopened !== null ? "未開封 " + b.unopened + u : "買った記録が、開けた" + u + "の数より少ないです");
+  let hint = "";
+  if (b.noOpen) L.push("開けている" + u + "は なし");
+  else if (b.openLeft !== null) L.push("開けている" + u + " あと約" + trim(Math.round(b.openLeft)) + w + "(推定)");
+  else if (b.openFr !== null) L.push("開けている" + u + " 残り約" + Math.round(b.openFr * 100) + "%(目分量)");
+  else L.push("開けている" + u + " あり");
+  if (b.days !== null) L.push("全部で約" + b.days + "日分(推定)");
+  else hint = "次の" + u + "を開けると、1" + u + "が何" + w + "分か分かります";
+  return L.join("\n") + (hint ? "\n#" + hint : "");
 }
 // おやつの在庫の数え直し(k="tc")
 function askTreatCount(fid) {
@@ -1102,7 +1104,7 @@ function renderFoods() {
       else if (sv && f.type === "treat") { const ts = treatBags(f) || treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + stockCls : "")); r.appendChild(h("span", "food-lab", lab));
-      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「袋を開けた」を記録すると数えます)")); } else v.textContent = val;
+      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「袋を開けた」を記録すると数えます)")); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("\n") >= 0) { val.split("\n").forEach((ln, i) => { if (i === 0) v.appendChild(document.createTextNode(ln)); else if (ln[0] === "#") v.appendChild(h("small", "stock-hint", ln.slice(1))); else v.appendChild(h("div", "stock-sub", ln)); }); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
