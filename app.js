@@ -1,6 +1,7 @@
 /* ごはん記録。記録は「できごと」の並び(store.js が保存・共有する)。
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
+   to=おやつの袋を開けた{f}(開けた日から次の袋を開けた日までにあげた数で、1袋が何回分かを逆算する。2026-12-05)
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウェットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(t は購入日時を入れられる)(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n} tb=おやつを買った{f,n,p,shop,bg(1袋のg),q(1袋に入っている本数など)}(在庫は数えない)
    (愛猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s,who(dr=獣医さん・us=私たち。無い記録は私たち)}
@@ -947,6 +948,49 @@ function askTreatBuy(fid) {
   });
 }
 
+// おやつの「袋を開けた」記録(k="to")。開けた日から次の袋を開けた日までにあげた数で、1袋が何回分か・何日もつかを逆算する(2026-12-05)
+function askTreatOpen(fid) {
+  const f = state.foodMap[fid], u = f.unit;
+  askForm(f.name + " の" + u + "を開けた", [
+    { name: "note", type: "note", help: "新しい" + u + "を開けたときに押します。いま使っている" + u + "を開けた日が分かれば、日時を直して入れてください(前の" + u + "の開けた日も、日時を直して足せます)。2つ以上入れると、1" + u + "が何" + useOf(f) + "分かが出ます。" },
+    { name: "when", label: "開けた日時", type: "datetime-local", value: localDT(Date.now()) }],
+  v => {
+    addEvent({ id: newId(), k: "to", t: readDT(v.when), f: fid });
+    toast(f.name + " の" + u + "を開けた記録を入れました");
+  });
+}
+// 開けた記録からの計算。{opens, unopened(null=買った記録が足りない), avgN, avgD, openLeft, days, bg, per, cycles}
+function treatBags(f) {
+  const opens = events.filter(e => e && e.k === "to" && e.f === f.fid && isFinite(e.t)).sort((a, b) => a.t - b.t);
+  if (!opens.length) return null;
+  const DAY = 86400000;
+  const eatBetween = (a, b) => state.treats.filter(x => x.f === f.fid && x.t >= a && x.t < b).reduce((s, x) => s + x.n, 0);
+  const cyc = [];
+  for (let i = 0; i + 1 < opens.length; i++) cyc.push({ n: eatBetween(opens[i].t, opens[i + 1].t), d: (opens[i + 1].t - opens[i].t) / DAY });
+  const good = cyc.filter(c => c.n > 0 && c.d > 0);
+  const avgN = good.length ? good.reduce((s, c) => s + c.n, 0) / good.length : null;
+  const avgD = good.length ? good.reduce((s, c) => s + c.d, 0) / good.length : null;
+  const buys = events.filter(e => e && e.k === "tb" && e.f === f.fid && isFinite(e.t));
+  const bought = buys.reduce((s, e) => s + (Number(e.n) > 0 ? Number(e.n) : 1), 0);
+  const unopened = bought > 0 && bought >= opens.length ? bought - opens.length : null;
+  const last = opens[opens.length - 1];
+  const eatenNow = eatBetween(last.t, Infinity);
+  const bgs = buys.filter(e => Number(e.bg) > 0).map(e => Number(e.bg));
+  const bg = bgs.length ? bgs.reduce((s, x) => s + x, 0) / bgs.length : (Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null);
+  const openLeft = avgN !== null ? Math.max(0, avgN - eatenNow) : null;
+  let days = null;
+  if (avgN !== null) days = Math.round((Math.max(0, unopened || 0) * avgD) + openLeft * avgD / avgN);
+  return { opens: opens.length, unopened, bought, avgN, avgD, openLeft, days, bg, per: bg && avgN ? bg / avgN : null, cycles: good.length, over: false };
+}
+function treatBagsText(f, b) {
+  const u = f.unit, w = useOf(f), p = [];
+  if (b.unopened !== null) p.push("未開封 " + b.unopened + u); else p.push("(買った記録が、開けた" + u + "の数より少ないです)");
+  p.push(b.openLeft !== null ? "開けている" + u + " あと約" + trim(Math.round(b.openLeft)) + w + "(推定)" : "開けている" + u + "(次の" + u + "を開けると、1" + u + "が何" + w + "か分かります)");
+  let tx = p.join("+");
+  if (b.days !== null) tx += "・全部で約" + b.days + "日分";
+  return tx;
+}
+
 let treatKey = "";
 function renderTreats() {
   const foods = state.foods.filter(f => f.type === "treat"), box = $("treatList");
@@ -965,7 +1009,9 @@ function renderTreats() {
       b.append(left, right);
       b.addEventListener("click", () => { addEvent({ id: newId(), k: "tr", t: Date.now(), f: f.fid, n: 1 }); toast(f.name + " を記録しました"); });
       const wrap = h("div", "treat-item"); wrap.appendChild(b);
-      const bb = h("button", "outline small", "買った"); bb.type = "button"; bb.addEventListener("click", () => askTreatBuy(f.fid)); wrap.appendChild(bb);
+      const bb = h("button", "outline small", "買った"); bb.type = "button"; bb.addEventListener("click", () => askTreatBuy(f.fid));
+      const ob = h("button", "outline small", "袋を開けた"); ob.type = "button"; ob.addEventListener("click", () => askTreatOpen(f.fid));
+      const brow = h("div", "treat-btns"); brow.append(bb, ob); wrap.appendChild(brow);
       box.appendChild(wrap);
     });
   }
@@ -999,7 +1045,11 @@ function renderFoods() {
     // 在庫(2026-11-29)。おやつは数えない
     if (f.type === "pate") rows.push(["在庫", state.stockSet ? "未開封 " + Math.floor(Math.max(0, state.stock) / U) + "袋" + (state.stock > 0 && state.stock % U ? "+開けている袋 " + fmtBag(state.stock % U) : "") : null]);
     else if (isG(f.type)) { const i = dryInfo(f, Date.now()); rows.push(["在庫", i.set ? stockText(f, i.g) : null]); }
-    else rows.push(["在庫", treatStockText(f) || "数えていません(「買った」に入り数を入れると推定します)"]);
+    else {
+      rows.push(["在庫", treatStockText(f) || "数えていません(「袋を開けた」を記録すると数えます)"]);
+      const tbg = treatBags(f);
+      if (tbg && tbg.avgN !== null) rows.push(["1" + f.unit + "あたり(実績・推定)", "約" + trim(Math.round(tbg.avgN)) + useOf(f) + "・約" + trim(Math.round(tbg.avgD)) + "日" + (tbg.per ? "・1" + useOf(f) + " 約" + trim(Math.round(tbg.per * 10) / 10) + "g" : "")]);
+    }
     if (f.short) rows.push(["短い名前", f.short]);
     if (f.type === "treat" && f.gPerBag) rows.push(["ふだんの1" + f.unit, fmtG(f.gPerBag) + "g"]);
     if (f.type === "treat" && f.gUse) rows.push(["1" + useOf(f) + "の量", fmtG(f.gUse) + "g"]);
@@ -1017,10 +1067,10 @@ function renderFoods() {
     { const sv = (rows.find(x => x[0] === "在庫") || [])[1];
       if (sv && f.type === "pate") stockCls = state.stockSet && limitUnits() > 0 && state.stock <= state.settings.alertDays * limitUnits() ? " stock-low" : " stock-ok";
       else if (sv && isG(f.type)) stockCls = dryInfo(f, Date.now()).alert ? " stock-low" : " stock-ok";
-      else if (sv && f.type === "treat") { const ts = treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
+      else if (sv && f.type === "treat") { const ts = treatBags(f) || treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + stockCls : "")); r.appendChild(h("span", "food-lab", lab));
-      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「買った」に入り数を入れると推定します)")); } else v.textContent = val;
+      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「袋を開けた」を記録すると数えます)")); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
@@ -1318,6 +1368,7 @@ function treatStockG(f) {
   return { left, times: left / f.gUse, days, over: bought - eatenN * f.gUse < 0 };
 }
 function treatStockText(f) {
+  const bg = treatBags(f); if (bg) return treatBagsText(f, bg);
   const s = treatStock(f);
   if (!s) {
     const g = treatStockG(f); if (!g) return null;
@@ -1349,6 +1400,7 @@ const EV_TEXT = {
   r: e => fname("pate") + " の在庫を数え直し 未開封" + Math.floor(e.u / U) + "袋" + (e.u % U ? "＋開けている袋 " + fmtBag(e.u % U) : ""),
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + gText(e.f, e.g) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
+  to: e => fname(e.f) + " の" + unitOfFood(e.f) + "を開けた",
   tb: e => fname(e.f) + " を買った " + trim(e.n || 1) + unitOfFood(e.f) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : "") + tbExtra(e),
   dr: e => fname(e.f) + " の在庫を数え直し " + gText(e.f, e.g),
   tr: e => fname(e.f) + " " + (e.n || 1) + useOf(state.foodMap[e.f]),

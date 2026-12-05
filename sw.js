@@ -1,5 +1,5 @@
 // オフラインでも開けるようにする(ネットがあれば最新を取り、なければ保存済みを使う)
-const CACHE = "cat-feeding-v4";
+const CACHE = "cat-feeding-v5";
 const FILES = ["./", "index.html", "style.css", "app.js", "store.js", "firebase-config.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
