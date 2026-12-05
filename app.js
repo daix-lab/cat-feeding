@@ -1,7 +1,7 @@
 /* ごはん記録。記録は「できごと」の並び(store.js が保存・共有する)。
    在庫・コストなどは、できごとを時刻順にたどって毎回計算し直す。量は「12分の1袋」の整数で持つ。
    できごとの種類 k: f=ごはん{u} b=買った{u,p} r=在庫を数え直した{u} s=在庫の中身をそのまま置く{lots} w=ご褒美の日{day,on}
-   to=おやつの袋を開けた{f}(開けた日から次の袋を開けた日までにあげた数で、1袋が何回分かを逆算する。2026-12-05)
+   tc=おやつの在庫の数え直し{f,ub(未開封の袋数),fr(開けている袋の残り0〜1)} to=おやつの袋を開けた{f}(開けた日から次の袋を開けた日までにあげた数で、1袋が何回分かを逆算する。2026-12-05)
    (フード追加)fd=フードの登録{fid,name,type,...}(同じ fid は新しいものが勝つ・del で削除) d=ドライ・ウェットを食べた{f,g,m(w=計量 e=目分量)}
    db=ドライを買った{f,g,p,shop}(t は購入日時を入れられる)(パテの買った b にも shop) dr=ドライの在庫を数え直した{f,g} tr=おやつ{f,n} tb=おやつを買った{f,n,p,shop,bg(1袋のg),q(1袋に入っている本数など)}(在庫は数えない)
    (愛猫タブ)cp=猫の基本情報{name,birth,sex,neut,goal,hospital,hospitalTel}(新しいものを重ねて使う) wt=体重{rows:[{a:抱っこ,b:人だけ}..],w}(配列の中に配列は Firestore に入れられないので、1回ぶんは {a,b} の形で持つ) bc=体型の評価{s,who(dr=獣医さん・us=私たち。無い記録は私たち)}
@@ -959,36 +959,67 @@ function askTreatOpen(fid) {
     toast(f.name + " の" + u + "を開けた記録を入れました");
   });
 }
-// 開けた記録からの計算。{opens, unopened(null=買った記録が足りない), avgN, avgD, openLeft, days, bg, per, cycles}
+// 開けた記録(to)と数え直し(tc)からの計算。{opens, unopened(null=買った記録が足りない), avgN, avgD, openLeft, openFr, days, bg, per, cycles}
+// tc={f,ub(未開封の袋数),fr(開けている袋の残り・0〜1の目分量)}。開けた日が分からない袋(古い在庫)は、残りの目分量からおおよその回数を逆算する(推定)
 function treatBags(f) {
-  const opens = events.filter(e => e && e.k === "to" && e.f === f.fid && isFinite(e.t)).sort((a, b) => a.t - b.t);
-  if (!opens.length) return null;
+  const ev = k => events.filter(e => e && e.k === k && e.f === f.fid && isFinite(e.t)).sort((a, b) => a.t - b.t);
+  const opens = ev("to"), tcs = ev("tc"), tc = tcs.length ? tcs[tcs.length - 1] : null;
+  if (!opens.length && !tc) return null;
   const DAY = 86400000;
   const eatBetween = (a, b) => state.treats.filter(x => x.f === f.fid && x.t >= a && x.t < b).reduce((s, x) => s + x.n, 0);
   const cyc = [];
   for (let i = 0; i + 1 < opens.length; i++) cyc.push({ n: eatBetween(opens[i].t, opens[i + 1].t), d: (opens[i + 1].t - opens[i].t) / DAY });
+  const fr = tc ? Math.min(1, Math.max(0, Number(tc.fr) || 0)) : 0;
+  if (tc && fr >= 0.1 && !opens.some(o => o.t <= tc.t)) {
+    const firstAfter = opens.find(o => o.t > tc.t);
+    if (firstAfter) cyc.push({ n: eatBetween(tc.t, firstAfter.t) / fr, d: (firstAfter.t - tc.t) / DAY / fr });
+  }
   const good = cyc.filter(c => c.n > 0 && c.d > 0);
   const avgN = good.length ? good.reduce((s, c) => s + c.n, 0) / good.length : null;
   const avgD = good.length ? good.reduce((s, c) => s + c.d, 0) / good.length : null;
   const buys = events.filter(e => e && e.k === "tb" && e.f === f.fid && isFinite(e.t));
-  const bought = buys.reduce((s, e) => s + (Number(e.n) > 0 ? Number(e.n) : 1), 0);
-  const unopened = bought > 0 && bought >= opens.length ? bought - opens.length : null;
-  const last = opens[opens.length - 1];
-  const eatenNow = eatBetween(last.t, Infinity);
+  const num = e => (Number(e.n) > 0 ? Number(e.n) : 1);
+  const base = tc ? tc.t : -Infinity;
+  const opensAfter = opens.filter(o => o.t > base);
+  let unopened;
+  if (tc) unopened = Math.max(0, (Number(tc.ub) || 0) + buys.filter(e => e.t > base).reduce((s, e) => s + num(e), 0) - opensAfter.length);
+  else { const bought = buys.reduce((s, e) => s + num(e), 0); unopened = bought > 0 && bought >= opens.length ? bought - opens.length : null; }
+  const lastOpen = opensAfter.length ? opensAfter[opensAfter.length - 1] : null;
+  let openLeft = null, openFr = null;
+  if (lastOpen) { if (avgN !== null) openLeft = Math.max(0, avgN - eatBetween(lastOpen.t, Infinity)); }
+  else if (tc) { if (fr > 0) { if (avgN !== null) openLeft = Math.max(0, fr * avgN - eatBetween(tc.t, Infinity)); else openFr = fr; } else openLeft = 0; }
   const bgs = buys.filter(e => Number(e.bg) > 0).map(e => Number(e.bg));
   const bg = bgs.length ? bgs.reduce((s, x) => s + x, 0) / bgs.length : (Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null);
-  const openLeft = avgN !== null ? Math.max(0, avgN - eatenNow) : null;
   let days = null;
-  if (avgN !== null) days = Math.round((Math.max(0, unopened || 0) * avgD) + openLeft * avgD / avgN);
-  return { opens: opens.length, unopened, bought, avgN, avgD, openLeft, days, bg, per: bg && avgN ? bg / avgN : null, cycles: good.length, over: false };
+  if (avgN !== null && (unopened === 0 || unopened) && openLeft !== null) days = Math.round(unopened * avgD + openLeft * avgD / avgN);
+  return { opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: bg && avgN ? bg / avgN : null, cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
 }
 function treatBagsText(f, b) {
   const u = f.unit, w = useOf(f), p = [];
   if (b.unopened !== null) p.push("未開封 " + b.unopened + u); else p.push("(買った記録が、開けた" + u + "の数より少ないです)");
-  p.push(b.openLeft !== null ? "開けている" + u + " あと約" + trim(Math.round(b.openLeft)) + w + "(推定)" : "開けている" + u + "(次の" + u + "を開けると、1" + u + "が何" + w + "か分かります)");
+  if (b.noOpen) p.push("開けている" + u + "なし");
+  else if (b.openLeft !== null) p.push("開けている" + u + " あと約" + trim(Math.round(b.openLeft)) + w + "(推定)");
+  else if (b.openFr !== null) p.push("開けている" + u + " 残り約" + Math.round(b.openFr * 100) + "%(目分量)");
+  else p.push("開けている" + u + "(次の" + u + "を開けると、1" + u + "が何" + w + "か分かります)");
   let tx = p.join("+");
   if (b.days !== null) tx += "・全部で約" + b.days + "日分";
   return tx;
+}
+// おやつの在庫の数え直し(k="tc")
+function askTreatCount(fid) {
+  const f = state.foodMap[fid], u = f.unit;
+  const frs = [["0", "開けている" + u + "はない"], ["0.1", "約10%"], ["0.25", "約1/4"], ["0.33", "約1/3"], ["0.5", "約半分"], ["0.67", "約2/3"], ["0.75", "約3/4"], ["0.9", "ほぼ新しい"]];
+  askForm(f.name + " の在庫を数え直す", [
+    { name: "note", type: "note", help: "いまの在庫を数え直します。開けた日が分からない古い" + u + "は、ここで残りを目分量で入れると、次の" + u + "を開けたときに、1" + u + "が何" + useOf(f) + "かをおおよそ逆算します(推定)。この記録より前の「買った」「開けた」は、数に入りません。" },
+    { name: "ub", label: "未開封の" + u + "の数", type: "number", step: "1", value: "0", required: true },
+    { name: "fr", label: "開けている" + u + "の残り(目分量)", type: "select", options: frs, value: "0" },
+    { name: "when", label: "数えた日時", type: "datetime-local", value: localDT(Date.now()) }],
+  v => {
+    const ub = Math.round(Number(v.ub));
+    if (!(ub >= 0)) { toast("未開封の" + u + "の数を入れてください"); return; }
+    addEvent({ id: newId(), k: "tc", t: readDT(v.when), f: fid, ub, fr: Number(v.fr) || 0 });
+    toast(f.name + " の在庫を数え直しました");
+  });
 }
 
 let treatKey = "";
@@ -1011,7 +1042,8 @@ function renderTreats() {
       const wrap = h("div", "treat-item"); wrap.appendChild(b);
       const bb = h("button", "outline small", "買った"); bb.type = "button"; bb.addEventListener("click", () => askTreatBuy(f.fid));
       const ob = h("button", "outline small", "袋を開けた"); ob.type = "button"; ob.addEventListener("click", () => askTreatOpen(f.fid));
-      const brow = h("div", "treat-btns"); brow.append(bb, ob); wrap.appendChild(brow);
+      const cb = h("button", "outline small", "数え直す"); cb.type = "button"; cb.addEventListener("click", () => askTreatCount(f.fid));
+      const brow = h("div", "treat-btns"); brow.append(bb, ob, cb); wrap.appendChild(brow);
       box.appendChild(wrap);
     });
   }
@@ -1401,6 +1433,7 @@ const EV_TEXT = {
   d: e => fname(e.f) + " " + fmtG(e.g) + "g(" + (e.m === "e" ? "目分量・推定" : "計量") + ")",
   db: e => fname(e.f) + " を買った " + gText(e.f, e.g) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : ""),
   to: e => fname(e.f) + " の" + unitOfFood(e.f) + "を開けた",
+  tc: e => fname(e.f) + " の在庫を数え直し 未開封" + (e.ub || 0) + unitOfFood(e.f) + "・開けている" + unitOfFood(e.f) + (Number(e.fr) > 0 ? " 約" + Math.round(e.fr * 100) + "%" : "なし"),
   tb: e => fname(e.f) + " を買った " + trim(e.n || 1) + unitOfFood(e.f) + (e.p ? "(1" + unitOfFood(e.f) + " " + fmtPrice(e.p) + "円・税込)" : "") + (e.shop ? "・" + e.shop : "") + tbExtra(e),
   dr: e => fname(e.f) + " の在庫を数え直し " + gText(e.f, e.g),
   tr: e => fname(e.f) + " " + (e.n || 1) + useOf(state.foodMap[e.f]),
