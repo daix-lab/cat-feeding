@@ -1123,7 +1123,7 @@ function renderFoods() {
     if (f.maker) rows.push(["メーカー", f.maker]);
     const pend = h("span", "tag-kari", "仮");
     // 在庫(2026-11-29)。おやつは数えない
-    if (f.type === "pate") rows.push(["在庫", state.stockSet ? "未開封 " + Math.floor(Math.max(0, state.stock) / U) + "袋" + (state.stock > 0 && state.stock % U ? "+開けている袋 " + fmtBag(state.stock % U) : "") : null]);
+    if (f.type === "pate") rows.push(["在庫", state.stockSet ? "未開封 " + Math.floor(Math.max(0, state.stock) / U) + "袋" + (state.stock > 0 && state.stock % U ? "\n開けている袋 " + fmtBag(state.stock % U) : "") : null]);
     else if (isG(f.type)) { const i = dryInfo(f, Date.now()); rows.push(["在庫", i.set ? stockText(f, i.g) : null]); }
     else {
       rows.push(["在庫", treatStockText(f) || "数えていません(「袋を開けた」を記録すると数えます)"]);
@@ -1139,9 +1139,9 @@ function renderFoods() {
       rows.push(["1" + f.unit + "あたり", f.kcalBag ? fmtG(f.kcalBag) + "kcal" : null]);
     }
     const price = f.type === "pate" ? state.settings.price : f.price;
-    rows.push(["1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(前回の購入価格)" : "") : null]);
-    if (f.shop) rows.push(["購入先", f.shop]);
-    if (f.bought) rows.push(["購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
+    rows.push([f.type === "pate" ? "1" + f.unit + "の値段(税込)" : "登録した1" + f.unit + "の値段(税込)", price ? fmtPrice(price) + "円" + (f.type === "pate" ? "(前回の購入価格)" : "") : null]);
+    if (f.shop) rows.push(["登録した購入先", f.shop]);
+    if (f.bought) rows.push(["登録した購入日", f.bought.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")]);
     // 在庫の行の色:足りているとき=緑・少ないとき=赤・分からないとき=黄(2026-12-04)。おやつは3日分未満、パテ・ドライ・ウェットは「在庫の知らせ」と同じ基準
     let stockCls = " stock-none";
     { const sv = (rows.find(x => x[0] === "在庫") || [])[1];
@@ -1156,7 +1156,7 @@ function renderFoods() {
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
     const sp = shopPrices(f);
     if (sp.length) {
-      c.appendChild(h("div", "memo-lab", "店ごとの値段(1" + f.unit + "の平均・税込)" + (sp[0].byG ? "・安い順は100gあたり" : "")));
+      c.appendChild(h("div", "memo-lab", "店ごとの値段(買った記録の1" + f.unit + "の平均・税込)" + (sp[0].byG ? "・安い順は100gあたり" : "")));
       sp.forEach((g, i) => {
         const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", g.shop));
         const md = new Date(g.last), v = h("span", "food-val", fmtPrice(g.avg) + "円");
