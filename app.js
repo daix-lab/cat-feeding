@@ -1016,14 +1016,29 @@ function treatBags(f) {
   if (tc) unopened = Math.max(0, (Number(tc.ub) || 0) + buys.filter(e => e.t > base).reduce((s, e) => s + num(e), 0) - opensAfter.length);
   else { const bought = buys.reduce((s, e) => s + num(e), 0); unopened = bought > 0 && bought >= opens.length ? bought - opens.length : null; }
   const lastOpen = opensAfter.length ? opensAfter[opensAfter.length - 1] : null;
+  // 袋の大きさが違うとき(120g と 80g など)の逆算(2026-12-19・推定):数え直しがないときだけ、買った順に開けたものとして、
+  // 開けた袋ごとの内容量(g)を当てはめ、1回の量(g)を出す。内容量が無い買った記録は、フードの「ふだんの内容量」で代える
+  let perG = null, curBg = null, unopenedG = null;
+  if (!tc && opens.length) {
+    const dflt = Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null, bagList = [];
+    buys.slice().sort((a, b) => a.t - b.t).forEach(e => { const g = Number(e.bg) > 0 ? Number(e.bg) : dflt; for (let k = 0; k < Math.max(1, Math.round(num(e))); k++) bagList.push(g); });
+    let sg = 0, sn = 0, ok = cyc.length > 0;
+    cyc.forEach((c, i) => { if (c.n > 0 && c.d > 0) { if (bagList[i] > 0) { sg += bagList[i]; sn += c.n; } else ok = false; } });
+    if (ok && sn > 0) {
+      perG = sg / sn;
+      curBg = bagList[opens.length - 1] > 0 ? bagList[opens.length - 1] : null;
+      const rest = bagList.slice(opens.length);
+      unopenedG = rest.every(g => g > 0) ? rest.reduce((s, g) => s + g, 0) : null;
+    }
+  }
   let openLeft = null, openFr = null;
-  if (lastOpen) { if (avgN !== null) openLeft = Math.max(0, avgN - eatBetween(lastOpen.t, Infinity)); }
+  if (lastOpen) { if (avgN !== null) openLeft = Math.max(0, (perG && curBg ? curBg / perG : avgN) - eatBetween(lastOpen.t, Infinity)); }
   else if (tc) { if (fr > 0) { if (avgN !== null) openLeft = Math.max(0, fr * avgN - eatBetween(tc.t, Infinity)); else openFr = fr; } else openLeft = 0; }
   const bgs = buys.filter(e => Number(e.bg) > 0).map(e => Number(e.bg));
   const bg = bgs.length ? bgs.reduce((s, x) => s + x, 0) / bgs.length : (Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null);
   let days = null;
-  if (avgN !== null && (unopened === 0 || unopened) && openLeft !== null) days = Math.round(unopened * avgD + openLeft * avgD / avgN);
-  return { opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: bg && avgN ? bg / avgN : null, cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
+  if (avgN !== null && (unopened === 0 || unopened) && openLeft !== null) days = Math.round((perG && unopenedG !== null ? unopenedG / perG * avgD / avgN : unopened * avgD) + openLeft * avgD / avgN);
+  return { opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: perG || (bg && avgN ? bg / avgN : null), cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
 }
 function treatBagsText(f, b) {
   // 行ごとに分けて返す(1行目=未開封・2行目=開けている袋・3行目=日数・最後=ひと言)。画面では1行目を大きく、あとを小さく出す
