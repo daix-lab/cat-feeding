@@ -1156,11 +1156,12 @@ function renderFoods() {
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
     const sp = shopPrices(f);
     if (sp.length) {
-      c.appendChild(h("div", "memo-lab", "店ごとの値段(1" + f.unit + "の平均・税込)"));
+      c.appendChild(h("div", "memo-lab", "店ごとの値段(1" + f.unit + "の平均・税込)" + (sp[0].byG ? "・安い順は100gあたり" : "")));
       sp.forEach((g, i) => {
         const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", g.shop));
         const md = new Date(g.last), v = h("span", "food-val", fmtPrice(g.avg) + "円");
         if (sp.length > 1 && i === 0) v.appendChild(h("span", "cheap", "いちばん安い"));
+        if (g.g100 !== null) v.appendChild(h("small", "shop-sub", "100gあたり " + fmtPrice(g.g100) + "円"));
         v.appendChild(h("small", "shop-sub", g.n + "回買った・最後 " + (md.getMonth() + 1) + "/" + md.getDate()));
         r.appendChild(v);
         c.appendChild(r);
@@ -1193,7 +1194,7 @@ function buyRows(fid) {
     else if (e.k === "tb" && e.f === fid) q = Number(e.n) > 0 ? Number(e.n) : 1;
     if (q === null) continue;
     const p = Number(e.p) > 0 ? Number(e.p) : null;
-    out.push({ shop: e.shop || "", p, q, t: e.t, amt: p ? p * q : 0 });
+    out.push({ shop: e.shop || "", p, q, t: e.t, amt: p ? p * q : 0, bg: e.k === "tb" && Number(e.bg) > 0 ? Number(e.bg) : (e.k === "db" && e.g > 0 && q ? e.g / q : 0) });
   }
   return out;
 }
@@ -1202,10 +1203,15 @@ function shopPrices(f) {
   const by = {};
   buyRows(f.fid).forEach(r => {
     if (!r.shop || !r.p) return;
-    const g = by[r.shop] = by[r.shop] || { shop: r.shop, sum: 0, q: 0, n: 0, last: 0 };
+    const g = by[r.shop] = by[r.shop] || { shop: r.shop, sum: 0, q: 0, n: 0, last: 0, gYen: 0, gG: 0, gAll: true };
     g.sum += r.p * r.q; g.q += r.q; g.n++; g.last = Math.max(g.last, r.t);
+    if (r.bg > 0) { g.gYen += r.p * r.q; g.gG += r.bg * r.q; } else g.gAll = false;
   });
-  return Object.values(by).map(g => Object.assign(g, { avg: g.sum / g.q })).sort((a, b) => a.avg - b.avg);
+  // 袋の大きさが違う買い物は、100gあたりの値段で比べる(全部の店に内容量があるときだけ。2026-12-19)
+  const list = Object.values(by).map(g => Object.assign(g, { avg: g.sum / g.q, g100: g.gAll && g.gG > 0 ? g.gYen / g.gG * 100 : null }));
+  const byG = list.length > 1 && list.every(g => g.g100 !== null);
+  list.forEach(g => { g.byG = byG; });
+  return list.sort((a, b) => byG ? a.g100 - b.g100 : a.avg - b.avg);
 }
 // 月ごとの出費の集計(月ごとの出費の表と、月のまとめで使う。2026-12-05)
 const monthKey = ts => { const d = new Date(ts); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
