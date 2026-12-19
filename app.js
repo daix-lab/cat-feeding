@@ -1161,6 +1161,8 @@ function renderFoods() {
         const r = h("div", "food-row"); r.appendChild(h("span", "food-lab shop-lab", g.shop));
         const md = new Date(g.last), v = h("span", "food-val", fmtPrice(g.avg) + "円");
         if (sp.length > 1 && i === 0) v.appendChild(h("span", "cheap", "いちばん安い"));
+        // 何グラムの袋を買ったか(買った記録の内容量。2026-12-19)
+        if (g.sizes && g.sizes.length) v.appendChild(h("small", "shop-sub", g.sizes.sort((a, b) => a - b).join("g・") + "g入り"));
         if (g.g100 !== null) v.appendChild(h("small", "shop-sub", "100gあたり " + fmtPrice(g.g100) + "円"));
         v.appendChild(h("small", "shop-sub", g.n + "回買った・最後 " + (md.getMonth() + 1) + "/" + md.getDate()));
         r.appendChild(v);
@@ -1205,7 +1207,7 @@ function shopPrices(f) {
     if (!r.shop || !r.p) return;
     const g = by[r.shop] = by[r.shop] || { shop: r.shop, sum: 0, q: 0, n: 0, last: 0, gYen: 0, gG: 0, gAll: true };
     g.sum += r.p * r.q; g.q += r.q; g.n++; g.last = Math.max(g.last, r.t);
-    if (r.bg > 0) { g.gYen += r.p * r.q; g.gG += r.bg * r.q; } else g.gAll = false;
+    if (r.bg > 0) { g.gYen += r.p * r.q; g.gG += r.bg * r.q; (g.sizes = g.sizes || []).includes(Math.round(r.bg)) || g.sizes.push(Math.round(r.bg)); } else g.gAll = false;
   });
   // 袋の大きさが違う買い物は、100gあたりの値段で比べる(全部の店に内容量があるときだけ。2026-12-19)
   const list = Object.values(by).map(g => Object.assign(g, { avg: g.sum / g.q, g100: g.gAll && g.gG > 0 ? g.gYen / g.gG * 100 : null }));
