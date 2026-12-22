@@ -1018,14 +1018,14 @@ function treatBags(f) {
   const lastOpen = opensAfter.length ? opensAfter[opensAfter.length - 1] : null;
   // 袋の大きさが違うとき(120g と 80g など)の逆算(2026-12-19・推定):数え直しがないときだけ、買った順に開けたものとして、
   // 開けた袋ごとの内容量(g)を当てはめ、1回の量(g)を出す。内容量が無い買った記録は、フードの「ふだんの内容量」で代える
-  let perG = null, curBg = null, unopenedG = null;
+  let perG = null, curBg = null, unopenedG = null, avgBags = [];
   if (!tc && opens.length) {
     const dflt = Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null, bagList = [];
     buys.slice().sort((a, b) => a.t - b.t).forEach(e => { const g = Number(e.bg) > 0 ? Number(e.bg) : dflt; for (let k = 0; k < Math.max(1, Math.round(num(e))); k++) bagList.push(g); });
     let sg = 0, sn = 0, ok = cyc.length > 0;
     cyc.forEach((c, i) => { if (c.n > 0 && c.d > 0) { if (bagList[i] > 0) { sg += bagList[i]; sn += c.n; } else ok = false; } });
     if (ok && sn > 0) {
-      perG = sg / sn;
+      perG = sg / sn; avgBags = bagList;
       curBg = bagList[opens.length - 1] > 0 ? bagList[opens.length - 1] : null;
       const rest = bagList.slice(opens.length);
       unopenedG = rest.every(g => g > 0) ? rest.reduce((s, g) => s + g, 0) : null;
@@ -1038,7 +1038,19 @@ function treatBags(f) {
   const bg = bgs.length ? bgs.reduce((s, x) => s + x, 0) / bgs.length : (Number(f.gPerBag) > 0 ? Number(f.gPerBag) : null);
   let days = null;
   if (avgN !== null && (unopened === 0 || unopened) && openLeft !== null) days = Math.round((perG && unopenedG !== null ? unopenedG / perG * avgD / avgN : unopened * avgD) + openLeft * avgD / avgN);
-  return { opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: perG || (bg && avgN ? bg / avgN : null), cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
+  // 実績のもとになった袋の大きさ(g)。大きさが分かるときだけ(2026-12-22)
+  const baseG = perG ? [...new Set(cyc.map((c, i) => c.n > 0 && c.d > 0 ? Math.round(avgBags[i]) : null).filter(x => x))] : [];
+  return { baseG, curBg, opens: opens.length, unopened, avgN, avgD, openLeft, openFr, days, bg, per: perG || (bg && avgN ? bg / avgN : null), cycles: good.length, noOpen: !!tc && !lastOpen && fr === 0 };
+}
+// 「1袋あたり」の下に、どの大きさの袋の実績かと、いまの袋が違う大きさならその見込みを出す(2026-12-22・推定)
+function bagBasisText(f, b) {
+  if (!b.baseG.length) return "";
+  let s = "\n" + b.baseG.map(g => fmtG(g) + "g").join("・") + "の" + f.unit + "の実績";
+  if (b.curBg && b.per && !(b.baseG.length === 1 && b.baseG[0] === Math.round(b.curBg))) {
+    const n = b.curBg / b.per;
+    s += "\nいまの" + fmtG(b.curBg) + "gの" + f.unit + "なら約" + trim(Math.round(n)) + useOf(f) + "・約" + trim(Math.round(n * b.avgD / b.avgN)) + "日";
+  }
+  return s;
 }
 function treatBagsText(f, b) {
   // 行ごとに分けて返す(1行目=未開封・2行目=開けている袋・3行目=日数・最後=ひと言)。画面では1行目を大きく、あとを小さく出す
@@ -1128,7 +1140,7 @@ function renderFoods() {
     else {
       rows.push(["在庫", treatStockText(f) || "数えていません(「袋を開けた」を記録すると数えます)"]);
       const tbg = treatBags(f);
-      if (tbg && tbg.avgN !== null) rows.push(["1" + f.unit + "あたり(実績・推定)", "約" + trim(Math.round(tbg.avgN)) + useOf(f) + "・約" + trim(Math.round(tbg.avgD)) + "日" + (tbg.per ? "・1" + useOf(f) + " 約" + trim(Math.round(tbg.per * 10) / 10) + "g" : "")]);
+      if (tbg && tbg.avgN !== null) rows.push(["1" + f.unit + "あたり(実績・推定)", "約" + trim(Math.round(tbg.avgN)) + useOf(f) + "・約" + trim(Math.round(tbg.avgD)) + "日" + (tbg.per ? "・1" + useOf(f) + " 約" + trim(Math.round(tbg.per * 10) / 10) + "g" : "") + bagBasisText(f, tbg)]);
     }
     if (f.short) rows.push(["短い名前", f.short]);
     if (f.type === "treat" && f.gPerBag) rows.push(["ふだんの1" + f.unit, fmtG(f.gPerBag) + "g"]);
@@ -1150,7 +1162,7 @@ function renderFoods() {
       else if (sv && f.type === "treat") { const ts = treatBags(f) || treatStock(f) || treatStockG(f); if (ts) stockCls = ts.days !== null && ts.days < 3 ? " stock-low" : " stock-ok"; } }
     rows.forEach(([lab, val]) => {
       const r = h("div", "food-row" + (lab === "在庫" ? " stock-row" + stockCls : "")); r.appendChild(h("span", "food-lab", lab));
-      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「袋を開けた」を記録すると数えます)")); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("\n") >= 0) { val.split("\n").forEach((ln, i) => { if (i === 0) v.appendChild(document.createTextNode(ln)); else if (ln[0] === "#") v.appendChild(h("small", "stock-hint", ln.slice(1))); else v.appendChild(h("div", "stock-sub", ln)); }); } else v.textContent = val;
+      const v = h("span", "food-val"); if (val === null) { v.textContent = "未入力 "; if (lab === "1" + f.unit + "あたり" || lab === "1" + useOf(f) + "あたり") v.appendChild(pend.cloneNode(true)); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("数えていません") === 0) { v.textContent = "数えていません"; v.appendChild(h("small", "stock-hint", "(「袋を開けた」を記録すると数えます)")); } else if (lab === "在庫" && typeof val === "string" && val.indexOf("\n") >= 0) { val.split("\n").forEach((ln, i) => { if (i === 0) v.appendChild(document.createTextNode(ln)); else if (ln[0] === "#") v.appendChild(h("small", "stock-hint", ln.slice(1))); else v.appendChild(h("div", "stock-sub", ln)); }); } else if (typeof val === "string" && val.indexOf("\n") >= 0 && lab.indexOf("(実績・推定)") >= 0) { val.split("\n").forEach((ln, i) => v.appendChild(i === 0 ? document.createTextNode(ln) : h("small", "shop-sub", ln))); } else v.textContent = val;
       r.appendChild(v); c.appendChild(r);
     });
     // 店ごとの値段(1袋(個)の平均。買った記録の値段と購入先から。2026-11-29)
