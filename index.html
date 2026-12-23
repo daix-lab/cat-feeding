@@ -16,8 +16,13 @@
 
 <header class="top">
   <h1>🐱 ナギのごはん記録</h1>
+  <button id="btnArt" class="art-thumb" type="button" aria-label="アイコンのイラストを大きく見る"><img src="icons/icon-192.png" alt=""></button>
   <button id="btnSettings" class="ghost" type="button">⚙ 設定</button>
 </header>
+<dialog id="artDialog" class="art-dialog">
+  <img src="icons/icon-512.png" alt="ぬいぐるみを抱いた猫のイラスト">
+  <p>どこを押しても閉じます</p>
+</dialog>
 <div id="syncLine" class="sync" hidden><span id="syncText"></span><button id="btnSync" class="sync-btn" type="button">最新に更新</button></div>
 
 <section id="gateView" class="gate">

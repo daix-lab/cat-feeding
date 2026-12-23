@@ -2498,6 +2498,8 @@ async function init() {
     addEvent({ id: newId(), k: "w", t: Date.now(), day: dayKey(Date.now()), on: e.target.checked });
   });
   $("btnSettings").addEventListener("click", () => showSettings(true));
+  $("btnArt").addEventListener("click", () => $("artDialog").showModal());
+  $("artDialog").addEventListener("click", () => $("artDialog").close());
   $("btnBack").addEventListener("click", () => showSettings(false));
   bindSetting("setLimit", "limit", 0.25); bindSetting("setReward", "rewardLimit", 0.25);
   bindSetting("setAlert", "alertDays", 1); bindSetting("setCutoff", "cutoff", 0); bindSetting("setPrice", "price", 0);
